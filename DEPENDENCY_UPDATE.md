@@ -16,8 +16,10 @@ When upgrading an external library or test runner, complete the following items 
   generated update list as a review queue; “no known advisories” is not a security guarantee.
 - Update `THIRD_PARTY_NOTICES.md` if the license changed.
 
-The monthly `.github/workflows/maintenance.yml` review summarizes the security audit, available versions,
-pinned assets, browser baseline, and representative published vectors.
+The **Monthly dependency and standards review** workflow (`.github/workflows/maintenance.yml`)
+runs only via `workflow_dispatch`. Select it in GitHub Actions and choose **Run workflow**.
+The review summarizes the security audit, available versions, pinned assets, browser baseline,
+and representative published vectors.
 
 The same workflow verifies that each registry `tools` list exactly matches its actual `LIB`, global,
 or `vendorUrl` consumers. Quarterly metadata lives in `tests/fixtures/user-agents.json`,

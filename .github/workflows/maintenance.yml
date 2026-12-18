@@ -1,9 +1,6 @@
 name: Monthly dependency and standards review
 
 on:
-  schedule:
-    # 매월 2일 04:40 KST
-    - cron: '40 19 1 * *'
   workflow_dispatch:
 
 permissions:

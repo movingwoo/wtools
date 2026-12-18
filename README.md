@@ -113,8 +113,9 @@ Linux CI에서 실행할 수 없어 같은 버전의 Playwright WebKit을 대리
 
 도구가 지연 로드하는 classic script/CSS는 테스트 캐시에서 공급되므로 일시적인 CDN 장애가 PR 검사를 중단시키지 않습니다.  
 동적 ESM/WASM은 SHA-384로 고정한 검토본을 저장소에서 제공하며, 실제 CDN 원본과 운영 보안 헤더는 하루에 한 번 nightly 워크플로에서 확인합니다.
-테스트 의존성까지 포함한 등록부와 월간 점검 절차는 [DEPENDENCY_UPDATE.md](DEPENDENCY_UPDATE.md)를 참고하세요.
-월간 작업은 런타임·로컬 고정·테스트 패키지를 npm·OSV·GitHub Advisory와 함께 감사하고,
+테스트 의존성까지 포함한 등록부와 점검 절차는 [DEPENDENCY_UPDATE.md](DEPENDENCY_UPDATE.md)를 참고하세요.
+의존성·표준 점검은 GitHub Actions에서 `Monthly dependency and standards review` → `Run workflow`를 선택해 수동으로만 실행합니다.
+이 작업은 런타임·로컬 고정·테스트 패키지를 npm·OSV·GitHub Advisory와 함께 감사하고,
 WHATWG 압축 표준·관련 WPT·RFC 1950/1951/1952/7932/9841 본문과 정오표·PKWARE ZIP APPNOTE·LZMA 규격을 최신 검토본과 대조하며,
 Zstandard RFC 8878/9659 본문·정오표·후속 RFC 관계, LZ4 프레임/블록 명세,
 Bzip2 매뉴얼과 구형 랜덤화 표 원본도 확인합니다. Zstandard·LZ4의 릴리즈·변경 이력·보안 공지와
@@ -122,7 +123,7 @@ Bzip2 배포·변경 이력·공식 개발 메일의 전체 공개 아카이브�
 LZMA SDK 규격 안내·7-Zip 릴리즈/보안 공지·XZ 형식 문서/보안 공지의 변경도 확인합니다.
 Brotli의 후속 RFC 관계·Google Brotli 릴리즈 본문과 보안 공지도 확인합니다. RFC 9841의
 공유 사전·큰 윈도·컨테이너 확장은 현재 도구의 지원 범위에 추가하지 않습니다.
-월간 대표 벡터에는 LZMA·Brotli·Zstandard·Bzip2·LZ4 교차 검증과 대용량·다운로드 회귀 테스트가 포함됩니다.
+대표 벡터에는 LZMA·Brotli·Zstandard·Bzip2·LZ4 교차 검증과 대용량·다운로드 회귀 테스트가 포함됩니다.
 Brotli의 표준 사전과 변환표는 RFC 7932에서 고정한 데이터이며 주기적으로 갱신하는 목록이 아닙니다.
 PR마다 로컬 데이터 해시를 검사하고, Worker는 사전 다운로드에 SHA-384 무결성 검사를 적용합니다.
 공지 변경은 담당자 검토를 요청하는 실패로 알리며 코덱이나 의존성을 자동 교체하지 않습니다.
@@ -147,7 +148,7 @@ manifest.json       PWA 매니페스트 (설치, 아이콘, 테마 색상)
 sw.js               서비스워커; 최소 shell 사전 캐시 + 사용한 도구의 runtime 캐시
 tests/              Playwright 브라우저 테스트 (CI 전용, 자체 package.json — 사이트 배포와 무관)
 scripts/            의존성 없는 저장소·정적 사이트 검증 스크립트
-.github/workflows/  PR 검사, Pages 배포, nightly 운영 점검, 최소 브라우저·월간 의존성 점검
+.github/workflows/  PR 검사, Pages 배포, nightly 운영 점검, 최소 브라우저 점검, 수동 의존성·표준 점검
 DEVELOPMENT_GUIDE.md 구현 구조, 크기 예산, 의존성 교체 및 릴리즈 규칙
 ```
 

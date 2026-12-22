@@ -1,7 +1,8 @@
 // 암호화 / 복호화 도구 정밀 테스트.
 // 결정적 벡터(NIST AES-GCM, AES-CBC, RFC 4226 HOTP, PBKDF2 고정 솔트)와
-// 왕복(암호화→복호화) 검증을 함께 사용한다. bcrypt·jsrsasign·openpgp는
-// CDN 지연 로드 경로까지 함께 검증된다.
+// 왕복(암호화→복호화) 검증을 함께 사용한다. bcrypt·OpenPGP.js의
+// CDN 및 로컬 지연 로드 경로도 함께 검증한다.
+import { sign, verify } from 'node:crypto';
 import { rfc6238Secret } from '../fixtures.js';
 import { test, expect, toolCases, openTool, ioSection, setOption, fillInputs, clickAction, kvValue } from '../helpers.js';
 
@@ -396,7 +397,7 @@ test('password-hash: bcrypt 생성 후 검증 왕복', async ({ page }) => {
   await expect(out).toHaveValue('✘ 비밀번호가 일치하지 않습니다.');
 });
 
-// RSA 키 생성 → 암호화/복호화 → 서명/검증 통합 (jsrsasign CDN 로드 포함)
+// RSA 키 생성 → 암호화/복호화 → 서명/검증 통합 (WebCrypto Worker 포함)
 test('rsa: 키 생성 → 암복호화 → 서명/검증 통합', async ({ page }) => {
   test.setTimeout(90_000); // RSA 키 생성은 수 초가 걸릴 수 있다
   await openTool(page, 'rsa-keygen');
@@ -426,9 +427,16 @@ test('rsa: 키 생성 → 암복호화 → 서명/검증 통합', async ({ page 
   await clickAction(io, '서명');
   await expect(out).toHaveValue(/^[A-Za-z0-9+/=]+$/);
   const sig = await out.inputValue();
+  expect(verify('sha256', Buffer.from(message), pub, Buffer.from(sig, 'base64'))).toBe(true);
 
   await fillInputs(io, [`${message}\n---SIGNATURE---\n${sig}`, pub]);
   await clickAction(io, '검증');
+  await expect(out).toHaveValue('✔ 서명이 유효합니다.');
+  const legacy = sign('sha1', Buffer.from(message), priv).toString('base64');
+  await setOption(io, '서명 해시', 'SHA1');
+  await fillInputs(io, [message + '\n---SIGNATURE---\n' + legacy, pub]);
+  await clickAction(io, '검증');
+  await expect(io).toHaveAttribute('aria-busy', 'false');
   await expect(out).toHaveValue('✔ 서명이 유효합니다.');
 });
 
@@ -459,7 +467,7 @@ test('RSA 키 생성은 2048비트 이상만 제공하고 SHA-1 서명 생성은
   await expect(io.locator('textarea.out')).toHaveValue(/SHA-1 서명 생성은 차단/);
 });
 
-// PGP 키 생성 → 암호화/복호화 왕복 (openpgp ESM CDN 로드 포함)
+// PGP 키 생성 → 암호화/복호화 왕복 (OpenPGP.js 로컬 모듈 로드 포함)
 test('pgp: 키 생성 → 암복호화 왕복', async ({ page }) => {
   test.setTimeout(90_000);
   await openTool(page, 'pgp-keygen');

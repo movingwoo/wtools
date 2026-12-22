@@ -192,9 +192,9 @@ the XZ security section; future changes remain review items, not automatic vulne
   jsonpath-plus 10.4.0, openpgp 6.3.1, pako 3.0.1, smol-toml 1.8.0,
   and z-schema 12.4.4. These are review candidates, not automatically approved
   upgrades; major releases and format-sensitive patches require their tool vectors and minimum browsers.
-- npm marks crypto-js 4.2.0 and jsrsasign 11.1.5 as no longer maintained. Their pinned versions have no
-  known advisory in the two queried databases, and their first-party replacement work remains tracked in
-  `TODO.md` rather than being hidden by an unrelated package swap.
+- At review time npm marked crypto-js 4.2.0 and jsrsasign 11.1.5 as no longer maintained.
+  Neither pin had a known advisory in the two queried databases. The replacement records below
+  document the subsequent removal of both runtime libraries.
 - Node.js 22 remains supported through 2027-04-30; Node.js 24 is the newest supported LTS major. Playwright
   1.62.1 is npm latest, both current and minimum container digests resolve to their locked manifests, and
   every pinned official GitHub Action matches its latest major release.
@@ -264,10 +264,17 @@ remains offline; no audit automatically changes runtime code or dependencies.
 
 ## First-party CryptoJS replacement
 
-CryptoJS 4.2.0 is removed from the CDN and vendored registries. Its historical npm maintenance warning
-above remains a record of the August review; jsrsasign is the remaining unmaintained runtime component
-from that pair. Hashes, HMAC, AES compatibility modes, DES/3DES, Blowfish and OpenSSL envelopes now use
+CryptoJS 4.2.0 is removed from the CDN and vendored registries.
+Hashes, HMAC, AES compatibility modes, DES/3DES, Blowfish and OpenSSL envelopes now use
 WebCrypto plus `js/lib/crypto/`. See [crypto.md](js/lib/crypto/crypto.md) for standards, frozen oracle
 provenance, deliberate malformed-input changes, limits, review evidence, and size measurements.
 The removed library is a test oracle only; `scripts/freeze_crypto_vectors.mjs` requires a separately
 supplied file with the historical SRI hash and never downloads or ships it.
+
+## First-party jsrsasign replacement
+
+All ten consumers of jsrsasign 11.1.5 now use WebCrypto and lazy first-party modules.
+The runtime registry and static validation no longer require the CDN script. The service
+worker retires external cache v18 on activation. The other three CDN scripts still need
+jsDelivr and their SRI pins. See [the PKI implementation notes](js/lib/pki/pki.md) for
+supported formats, validation boundaries, interoperability checks and size measurements.

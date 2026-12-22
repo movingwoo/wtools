@@ -136,3 +136,18 @@ test('구형 기준 엔진에서 자체 암호·해시와 모듈 Worker가 동�
     worker: '900150983cd24fb0d6963f7d28e17f72',
   });
 });
+
+test('구형 기준 엔진에서 PKI Worker로 RSA 키 생성·서명과 CSR 검사를 수행한다', async ({ page }) => {
+  await page.goto('/');
+  const actual = await page.evaluate(async () => {
+    const { runPki } = await import('/js/lib/pki/client.js');
+    const { privatePem, publicPem } = await runPki('rsa', { size: 2048 });
+    const params = { alg: 'RS256', message: '공개키 서명' };
+    const signature = await runPki('signature', { ...params, pem: privatePem });
+    const verified = await runPki('signature', { ...params, pem: publicPem, signature });
+    const pem = await runPki('createCsr', { pem: privatePem, fields: [['CN', 'example.test']], sans: [] });
+    const csr = await runPki('parseCsr', { pem });
+    return [verified, csr.valid, csr.subject];
+  });
+  expect(actual).toEqual([true, true, '/CN=example.test']);
+});

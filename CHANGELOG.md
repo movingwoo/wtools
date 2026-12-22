@@ -7,6 +7,12 @@
 
 ### 변경됨
 
+- RSA·JWT·공개키 도구 10개에서 jsrsasign 11.1.5 CDN 의존성을 제거하고 이전 캐시를 정리.
+  RSA 키 생성과 서명, JWT RS·PS·ES 서명·검증은 WebCrypto로 처리
+- ASN.1·PEM, X.509, CSR, 키 일치 검사와 인증서 체인·CRL·OCSP 처리를 자체 모듈과
+  취소 가능한 Worker로 이전. DER 단일 입력은 최대 4 MiB, 키는 최대 64 KiB 지원
+- RSA·EC 키와 CSR, DSA 인증서 검증, JWT 서명을 OpenSSL·Node 및 공개 예제로 교차 검증.
+  온라인 인증서 조회 취소와 오프라인 재실행 회귀 검사 추가
 - 4단계 첫 항목인 CryptoJS 4.2.0을 제거. MD/SHA/Keccak/RIPEMD-160·HMAC·AES·DES/3DES·Blowfish와
   OpenSSL KDF·봉투 형식을 WebCrypto 우선 및 자체 구현으로 교체하고, 텍스트·파일 해시 엔진을 공용화
 - JWT HS 서명·Base58Check·OTP·SSH 지문도 공용 암호 계층을 사용. 초기 CryptoJS CDN 요청,

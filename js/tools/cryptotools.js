@@ -5,7 +5,7 @@ import {
   vendorUrl, LIB, copyBtn, createAsyncRunner, requireFeature,
 } from '../core.js';
 
-import { runCrypto, hmacBytes } from '../lib/crypto/worker-client.js';
+import { runPki, runCrypto, hmacBytes } from '../lib/crypto/worker-client.js';
 import { equal } from '../lib/crypto/bytes.js';
 
 const CAT = '암호화 / 복호화';
@@ -576,13 +576,12 @@ tool({
   },
 });
 
-/* ---------- RSA / PGP (jsrsasign / openpgp) ---------- */
+/* ---------- RSA / PGP (WebCrypto / OpenPGP.js) ---------- */
 tool({
   id: 'rsa-keygen', cat: CAT, name: 'RSA 키페어 생성',
   desc: 'RSA 개인키/공개키 페어를 PEM 형식으로 생성합니다.',
   keywords: 'rsa key pair generate pem',
   render(root) {
-    let priv = '', pub = '';
     const privTa = h('textarea', { class: 'mono', rows: 10, readonly: true });
     const pubTa = h('textarea', { class: 'mono', rows: 8, readonly: true });
     const sizeSel = h('select', null, [2048, 3072, 4096].map((s) => h('option', { value: s }, s + ' bit')));
@@ -596,18 +595,14 @@ tool({
         h('div', { class: 'out-head' }, formLabel(privTa, '개인키 (PKCS#8 PEM)', { class: 'io-label' }), copyBtn(() => privTa.value)), privTa,
         h('div', { class: 'out-head' }, formLabel(pubTa, '공개키 (SPKI PEM)', { class: 'io-label' }), copyBtn(() => pubTa.value)), pubTa));
     const runner = createAsyncRunner(wrap, {
-      controls: () => [sizeSel, btn], status, cancelable: false,
+      controls: () => [sizeSel, btn], status, cancelable: true,
       runningMessage: '생성 중… (몇 초 소요될 수 있습니다)',
     });
     btn.addEventListener('click', () => runner.run(async (task) => {
-        await loadScript(LIB.jsrsasign);
-        await new Promise((r) => setTimeout(r, 30));
-        const kp = KEYUTIL.generateKeypair('RSA', +sizeSel.value);
-        if (!task.active()) return;
-        priv = KEYUTIL.getPEM(kp.prvKeyObj, 'PKCS8PRV');
-        pub = KEYUTIL.getPEM(kp.pubKeyObj);
-        privTa.value = priv;
-        pubTa.value = pub;
+      const pair = await runPki('rsa', { size: Number(sizeSel.value) }, task.signal);
+      if (!task.active()) return;
+      privTa.value = pair.privatePem;
+      pubTa.value = pair.publicPem;
     }));
     root.append(wrap);
   },
@@ -639,8 +634,8 @@ tool({
       ],
       options: [{ id: 'hash', label: '서명 해시', type: 'select', values: [['SHA256', 'SHA-256'], ['SHA384', 'SHA-384'], ['SHA512', 'SHA-512'], ['SHA1', 'SHA-1 (검증 호환 전용)']] }],
       actions: [{ id: 'enc', label: '암호화' }, { id: 'dec', label: '복호화' }, { id: 'sign', label: '서명' }, { id: 'verify', label: '검증' }],
-      autorun: false, outputRows: 6,
-      async process(v, o, action) {
+      autorun: false, outputRows: 6, cancelable: true,
+      async process(v, o, action, signal) {
         const key = v.key.trim();
         if (!key) throw new Error('PEM 키를 입력하세요.');
         // 암호화/복호화는 WebCrypto RSA-OAEP(SHA-256) 사용
@@ -658,22 +653,17 @@ tool({
             throw new Error('복호화 실패 (키/암호문 형식을 확인하세요).');
           }
         }
-        await loadScript(LIB.jsrsasign);
+        const alg = 'RS' + o.hash.slice(3);
         if (action === 'sign') {
           if (o.hash === 'SHA1') throw new Error('SHA-1 서명 생성은 차단됩니다. 기존 SHA-1 서명 검증만 지원합니다.');
-          const sig = new KJUR.crypto.Signature({ alg: o.hash + 'withRSA' });
-          sig.init(key);
-          sig.updateString(v.text);
-          return hextob64(sig.sign());
+          return runPki('signature', { alg, pem: key, message: v.text }, signal);
         }
         if (action === 'verify') {
           // 입력: "메시지\n---SIGNATURE---\n<base64서명>" 또는 서명만 별도
           const parts = v.text.split(/\n-{3,}SIG(?:NATURE)?-{3,}\n/i);
           if (parts.length !== 2) throw new Error('검증하려면 입력을 "원문\\n---SIGNATURE---\\nBase64서명" 형식으로 넣으세요.');
-          const sig = new KJUR.crypto.Signature({ alg: o.hash + 'withRSA' });
-          sig.init(key);
-          sig.updateString(parts[0]);
-          return sig.verify(b64tohex(parts[1].trim())) ? '✔ 서명이 유효합니다.' : '✘ 서명이 올바르지 않습니다.';
+          const ok = await runPki('signature', { alg, pem: key, message: parts[0], signature: parts[1].trim() }, signal);
+          return ok ? '✔ 서명이 유효합니다.' : '✘ 서명이 올바르지 않습니다.';
         }
       },
       note: '암호화는 RSA-OAEP(SHA-256), 서명은 PKCS#1 v1.5입니다. 검증 시 입력 형식: 원문 다음 줄에 "---SIGNATURE---", 그 다음 줄에 Base64 서명.',

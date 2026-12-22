@@ -39,7 +39,7 @@
 - 텍스트 ↔ ASCII 이진수(바이너리) 변환
 - 정수(숫자) 진법 변환 (2/8/10/16진 등)
 - 로마 숫자 변환
-- JWT 인코딩 / 디코딩 / 서명 / 검증 (HS/RS/PS/ES, HS는 WebCrypto 우선 자체 HMAC, 서명·클레임 분리 검증, clock skew와 iss/aud/sub 기대값, 보안 경고)
+- JWT 인코딩 / 디코딩 / 서명 / 검증 (HS는 공용 HMAC, RS·PS·ES는 WebCrypto와 취소 가능한 Worker, 서명·클레임 분리 검증, clock skew와 iss/aud/sub 기대값, 보안 경고)
 
 ## 2. 데이터 포맷 변환
 
@@ -120,8 +120,8 @@
 - DES / Triple DES / Blowfish 암호화/복호화 (자체 구현, CBC/CFB/CTR/OFB/ECB, OpenSSL EVP_BytesToKey·Salted__ Base64/Hex, 평문 16 MiB·키/비밀번호 64 KiB, Worker·취소; DES/3DES/ECB 새 암호화는 추가 확인)
 - 레거시 직접 키의 기존 워드 보정·절단과 0 IV, CTR의 마지막 32비트 순환 동작 보존; PKCS7 패딩 오류는 거부. 비밀번호 Hex에도 salt를 보존하며 이전 salt 없는 Hex는 복원 불가
 - XOR / XOR 브루트포스
-- RSA 키 페어 생성 (2048/3072/4096비트, 1024비트 생성 차단)
-- RSA 암호화/복호화 (RSA-OAEP), 서명/검증 (PKCS#1 v1.5; SHA-1은 기존 서명 검증만)
+- RSA 키 페어 생성 (WebCrypto, 2048/3072/4096비트, PKCS#8·SPKI PEM, Worker 취소)
+- RSA 암호화/복호화 (RSA-OAEP), 서명/검증 (WebCrypto PKCS#1 v1.5, SHA-1은 기존 서명 검증만)
 - ECDSA(P-256/384/521) / Ed25519 키 생성·서명·검증 (raw·DER 서명 형식)
 - PGP 암호화/복호화, 서명/검증, 키 생성
 - PDF 전자서명 검증
@@ -131,18 +131,18 @@
 
 ## 7. 공개키 / 인증서
 
-- X.509 인증서 파싱
-- PKCS#10 CSR 생성/파싱 (RSA/EC 개인키, Subject·DNS/IP/이메일 SAN, 자체 서명·약한 키/알고리즘 검사, CSR 다운로드)
+- 자체 ASN.1 DER 모듈과 취소 가능한 Worker로 X.509 인증서·확장 필드 파싱
+- PKCS#10 CSR 생성/파싱 (생성 시 RSA 2048비트 이상 또는 EC P-256·P-384·P-521, Subject·DNS/IP/이메일 SAN, 자체 서명·약한 키/알고리즘 검사, CSR 다운로드)
 - 개인키·공개키·CSR·인증서의 SPKI 공개키 및 SHA-256 지문 일치 확인
 - 인증서 체인 자동 정렬과 기간·서명·Basic Constraints/keyCertSign·pathLen·DNS Name Constraints 검증, 정렬된 PEM 다운로드
 - 사용자 지정 신뢰 앵커 연결, TLS DNS/IP 호스트명·serverAuth 검사, 서명·기간을 검증한 로컬 CRL 폐기 판정
 - 사용자가 명시적으로 실행할 때 인증서에 기록된 AIA 중간 인증서를 보완하고 권한·CertID·기간·서명을 검증한 OCSP 및 온라인 CRL 상태 확인 (요청 대상·IP 노출·CORS 사전 안내, OS/브라우저 신뢰 저장소 대신 사용자 지정 앵커 사용)
 - 온라인 인증서 응답은 크기 헤더의 유무와 관계없이 수신 중 4 MiB 제한을 적용하고 초과하면 읽기 취소
-- ASN.1 Hex 문자열 파싱
-- PEM ↔ Hex 변환
+- ASN.1 DER 계층 파싱 (Hex·PEM, 최대 4 MiB, 중첩 32단계, 최대 50,000행)
+- PEM ↔ Hex 변환 (시작·종료 헤더와 Base64·Hex 형식 검사)
 - JWK ↔ PEM 변환 (RSA/EC/Ed25519, RFC 7638 지문 계산)
 - SSH 호스트 키 파싱 (필드 경계 검사, 공용 MD5·SHA-256 지문)
-- RSA/EC 개인키 정보 추출
+- RSA/EC 개인키 정보와 공개키 추출 (최대 64 KiB, PKCS#1·SEC1·PKCS#8, PBES2·PBKDF2 및 기존 OpenSSL 암호화 PEM)
 
 ## 8. 네트워크
 

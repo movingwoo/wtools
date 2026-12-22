@@ -152,7 +152,12 @@ scripts/            의존성 없는 저장소·정적 사이트 검증 스크�
 DEVELOPMENT_GUIDE.md 구현 구조, 크기 예산, 의존성 교체 및 릴리즈 규칙
 ```
 
-jsrsasign 같은 classic script는 SRI로 검증하면서 해당 도구를 열 때 CDN에서 **지연 로드**합니다.  
+브라우저가 CDN에서 불러오는 라이브러리는 bcryptjs, hash-wasm, TweetNaCl.js 세 개입니다. 필요한 기능을 실행할 때만 불러오고 SRI로 무결성을 확인합니다.
+RSA 키 생성·서명, JWT 서명·검증과 인증서 도구는 WebCrypto와 자체 공개키 모듈을 사용합니다.
+WebCrypto 작업은 HTTPS 또는 localhost에서 실행하세요. CSR 생성은 RSA 2048비트 이상과 EC P-256·P-384·P-521을 지원합니다.
+인증서 체인 검증은 로컬에서 실행하며, 온라인 검사를 직접 선택한 경우에만 AIA·OCSP·CRL 주소로 요청합니다.
+신뢰 여부는 직접 입력한 앵커를 기준으로 판단합니다. 운영체제나 브라우저의 인증서 신뢰 정책과 결과가 다를 수 있습니다.
+
 OpenPGP의 동적 ESM은 하위 import까지 검토한 로컬 사본을 사용합니다. 초기 화면에서는 외부 JavaScript를 불러오지 않습니다. CryptoJS를 제거해 MD/SHA·HMAC·AES·DES/3DES·Blowfish를 WebCrypto와 자체 구현으로 처리하며, Brotli·Zstandard·Bzip2·LZ4·LZMA·gzip·zlib·raw DEFLATE와 YAML·TOML·JSONPath·JMESPath·JSON Schema는 자체 엔진을 필요한 순간에 불러옵니다.
 해시 텍스트·암호 평문은 최대 16 MiB, 키·비밀번호는 최대 64 KiB이며 큰 계산은 취소 가능한
 Worker에서 실행합니다. 파일 해시는 같은 자체 구현으로 2 MiB씩 읽습니다. DES/3DES/Blowfish의

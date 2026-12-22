@@ -4,11 +4,11 @@ importScripts('./js/sw-integrity.js');
 
 const CACHE_PREFIX = 'wtools-';
 // scripts/update_cache_version.py가 앱 셸 내용의 SHA-256 앞 12자리와 일치시킨다.
-const CACHE_REVISION = '320283140965';
+const CACHE_REVISION = '93823bdbd951';
 const CACHE_NAME = CACHE_PREFIX + 'shell-' + CACHE_REVISION;
 const RUNTIME_CACHE_NAME = CACHE_PREFIX + 'runtime-' + CACHE_REVISION;
 const EXTERNAL_CACHE_PREFIX = CACHE_PREFIX + 'external-';
-const EXTERNAL_CACHE_NAME = EXTERNAL_CACHE_PREFIX + 'v18';
+const EXTERNAL_CACHE_NAME = EXTERNAL_CACHE_PREFIX + 'v19';
 const dependencies = self.WTOOLS_DEPENDENCIES;
 const externalIntegrity = new Map(Object.values(dependencies.cdn)
   .map(({ url, integrity }) => [url, integrity]));
@@ -42,6 +42,19 @@ const APP_SHELL = [
   './js/theme.js',
 ];
 const RUNTIME_ASSETS = [
+  './js/lib/pki/certificate.js',
+  './js/lib/pki/chain.js',
+  './js/lib/pki/client.js',
+  './js/lib/pki/csr.js',
+  './js/lib/pki/der.js',
+  './js/lib/pki/dsa.js',
+  './js/lib/pki/dump.js',
+  './js/lib/pki/encrypted.js',
+  './js/lib/pki/keys.js',
+  './js/lib/pki/names.js',
+  './js/lib/pki/revocation.js',
+  './js/lib/pki/signatures.js',
+  './js/workers/pki.js',
   './assets/data/emoji.json',
   './assets/data/network-reference.json',
   './assets/data/brotli-dictionary.bin',

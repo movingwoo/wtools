@@ -247,7 +247,7 @@ test('설치 시 검증된 자산만 캐시하고 이전 버전 캐시를 삭제
     const jsonPathEngine = await runtime.match(jsonPathEnginePath);
     const jmesPathEngine = await runtime.match(jmesPathEnginePath);
     const jsonSchemaEngine = await runtime.match(jsonSchemaEnginePath);
-    const external = await caches.open('wtools-external-v18');
+    const external = await caches.open('wtools-external-v19');
     return {
       keys,
       deflateEngineCached: !!deflateEngine,
@@ -686,3 +686,32 @@ for (const id of ['base64', 'hash', 'aes', 'blowfish']) {
     await exercise();
   });
 }
+
+test('jsrsasign 제거 후 이전 CDN 캐시를 비우고 PKI Worker를 오프라인에서 다시 사용한다', async ({ page, context }) => {
+  const oldUrl = 'https://cdn.jsdelivr.net/npm/jsrsasign@11.1.5/lib/jsrsasign-all-min.js';
+  const requested = [];
+  page.on('request', req => requested.push(req.url()));
+  await page.goto('/404.html');
+  await page.evaluate(async url => {
+    await (await caches.open('wtools-external-v18')).put(url, new Response('obsolete'));
+  }, oldUrl);
+  await page.goto('/');
+  await waitForControl(page);
+  const state = await page.evaluate(async url => ({
+    registered: 'jsrsasign' in globalThis.WTOOLS_DEPENDENCIES.cdn,
+    cached: !!await caches.match(url),
+    worker: !!await caches.match('/js/workers/pki.js'),
+  }), oldUrl);
+  expect(state).toEqual({ registered: false, cached: false, worker: false });
+  await page.goto('/#/tool/asn1-parse');
+  const input = page.locator('#content textarea.mono:not(.out)');
+  const out = page.locator('#content textarea.out');
+  await input.fill('020101');
+  await expect(out).toHaveValue('INTEGER 01\n');
+  await expect.poll(() => page.evaluate(async () => !!await caches.match('/js/lib/pki/dump.js'))).toBe(true);
+  await context.setOffline(true);
+  await page.reload();
+  await input.fill('020102');
+  await expect(out).toHaveValue('INTEGER 02\n');
+  expect(requested).not.toContain(oldUrl);
+});

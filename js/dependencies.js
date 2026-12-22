@@ -2,19 +2,6 @@
 // 브라우저 코드, 서비스 워커, scripts/validate_static.py가 이 파일을 함께 사용한다.
 globalThis.WTOOLS_DEPENDENCIES = {
   "cdn": {
-    "jsrsasign": {
-      "package": "jsrsasign",
-      "version": "11.1.5",
-      "url": "https://cdn.jsdelivr.net/npm/jsrsasign@11.1.5/lib/jsrsasign-all-min.js",
-      "integrity": "sha384-IdrNKmnO2MACDlM1h9Mxh3iC1hsUWqJtqPavxru0+RKPp533myjoFCv8nGIj4QLh",
-      "license": "MIT",
-      "kind": "script",
-      "tools": [
-        "js/tools/cryptotools.js",
-        "js/tools/encoding.js",
-        "js/tools/pki.js"
-      ]
-    },
     "bcrypt": {
       "package": "bcryptjs",
       "version": "2.4.3",

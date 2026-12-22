@@ -4,6 +4,17 @@ import { limit, MAX_CRYPTO_BYTES, MAX_KEY_BYTES } from './bytes.js';
 const WORKER_URL = new URL('../../workers/crypto.js', import.meta.url);
 const abortError = () => new DOMException('작업이 취소되었습니다.', 'AbortError');
 
+let pki, retry;
+export async function runPki(...args) {
+  // Retry with a fresh module URL.
+  pki ??= (retry ? import(`../pki/client.js?retry=${Date.now()}`) : import('../pki/client.js')).catch(() => {
+    pki = null;
+    retry = true;
+    throw new Error('공개키 모듈을 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요.');
+  });
+  return (await pki).runPki(...args);
+}
+
 // A worker belongs to one request. Termination also drops its private key state.
 // Structured clone retains caller-owned buffers; no caller buffer is detached.
 export function runCrypto(action, payload, signal) {

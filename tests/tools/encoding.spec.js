@@ -1,7 +1,7 @@
 // 인코딩 / 디코딩 도구 정밀 테스트 — 대표 입력에 대한 기대 출력 검증.
-import { createHmac } from 'node:crypto';
+import { constants, createHmac, verify as verifySignature } from 'node:crypto';
 import { test, expect, toolCases, openTool, ioSection, fillInputs, setOption, clickAction } from '../helpers.js';
-import { makeTestPki } from '../fixtures.js';
+import { es256Example, makeTestPki } from '../fixtures.js';
 
 const jwtPart = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
 const jwtTestSecret = '0123456789abcdef0123456789abcdef';
@@ -214,7 +214,20 @@ const cases = [
 toolCases('encoding', cases);
 
 const jwtPki = makeTestPki();
+const [example, exampleKey] = es256Example();
+toolCases('encoding', [
+  { name: 'jwt: RFC 7515 A.3 ES256 서명과 만료된 클레임 구분', tool: 'jwt',
+    inputs: [example, exampleKey], htmlContains: ['서명이 유효합니다', '만료'] },
+  { name: 'jwt: ES256 서명 길이 검증', tool: 'jwt',
+    inputs: [example.slice(0, -2), exampleKey], htmlContains: ['서명이 올바르지 않습니다'] },
+  { name: 'jwt: ES256에 P-384 개인키를 사용하지 않는다', tool: 'jwt', io: 1,
+    inputs: ['{}', jwtPki.ec384Key], options: { '알고리즘': 'ES256' }, action: 'JWT 생성',
+    error: 'EC 곡선과 JWT 알고리즘이 일치하지 않습니다.' },
+]);
 for (const [alg, privateKey, publicKey] of [
+  ['RS256', jwtPki.rsaKey, jwtPki.rsaPublicKey],
+  ['RS384', jwtPki.rsaKey, jwtPki.rsaPublicKey],
+  ['RS512', jwtPki.rsaKey, jwtPki.rsaPublicKey],
   ['PS256', jwtPki.rsaKey, jwtPki.rsaPublicKey],
   ['PS384', jwtPki.rsaKey, jwtPki.rsaPublicKey],
   ['PS512', jwtPki.rsaKey, jwtPki.rsaPublicKey],
@@ -231,6 +244,14 @@ for (const [alg, privateKey, publicKey] of [
     await expect(create).toHaveAttribute('aria-busy', 'false');
     const token = await create.locator('textarea.out').inputValue();
     expect(token.split('.')).toHaveLength(3);
+    const [header, payload, signature] = token.split('.');
+    const options = { key: publicKey };
+    if (alg.startsWith('PS')) {
+      options.padding = constants.RSA_PKCS1_PSS_PADDING;
+      options.saltLength = Number(alg.slice(2)) / 8;
+    }
+    if (alg.startsWith('ES')) options.dsaEncoding = 'ieee-p1363';
+    expect(verifySignature('sha' + alg.slice(2), Buffer.from(header + '.' + payload), options, Buffer.from(signature, 'base64url'))).toBe(true);
 
     const verify = ioSection(page, 0);
     await setOption(verify, '예상 알고리즘', alg);

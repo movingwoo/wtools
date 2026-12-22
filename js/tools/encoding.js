@@ -1,7 +1,7 @@
 // 인코딩 / 디코딩
-import { tool, makeIO, h, kvTable, strToBytes, bytesToStr, bytesToHex, hexToBytes, bytesToB64, b64ToBytes, decodeInput, encodeOutput, FMT_IN, loadScript, LIB } from '../core.js';
+import { tool, makeIO, h, kvTable, strToBytes, bytesToStr, bytesToHex, hexToBytes, bytesToB64, b64ToBytes, decodeInput, encodeOutput, FMT_IN } from '../core.js';
 
-import { digestBytes, hmacBytes } from '../lib/crypto/worker-client.js';
+import { runPki, digestBytes, hmacBytes } from '../lib/crypto/worker-client.js';
 
 const CAT = '인코딩 / 디코딩';
 const STD_B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -928,7 +928,7 @@ tool({
   render(root) {
     // 디코딩 / 검증
     root.append(h('h3', null, '디코딩 / 검증'));
-    makeIO(root, {
+    const verifyIO = makeIO(root, {
       inputs: [
         { id: 'input', label: 'JWT 토큰', rows: 5, placeholder: 'eyJhbGciOi...' },
         { id: 'key', label: '검증 키 (HS 시크릿 또는 RSA/EC 공개키 PEM, 선택)', rows: 3 },
@@ -988,13 +988,15 @@ tool({
               const sig = await jwtMac(alg, parts[0] + '.' + parts[1], v.key, signal);
               ok = safeEqual(sig, parts[2]);
             } else {
-              await loadScript(LIB.jsrsasign);
-              ok = KJUR.jws.JWS.verify(text, v.key, [alg]);
+              ok = await runPki('signature', {
+                alg, jwt: true, pem: v.key.trim(), message: parts[0] + '.' + parts[1], signature: parts[2],
+              }, signal);
             }
             box.append(jwtStatus(ok, '서명이 유효합니다.', '서명이 올바르지 않습니다.'));
           } catch (e) {
             if (signal?.aborted || e.name === 'AbortError') throw e;
             box.append(h('p', { class: 'error' }, '서명 검증 오류: ' + e.message));
+            box.append(h('button', { type: 'button', class: 'btn small', onclick: () => verifyIO.run() }, '다시 시도'));
           }
         }
         const claimChecks = validateJwtClaims(payload, o);
@@ -1016,7 +1018,7 @@ tool({
     const createIO = makeIO(root, {
       inputs: [
         { id: 'payload', label: 'Payload (JSON)', rows: 5, value: '{\n  "sub": "1234567890",\n  "name": "홍길동",\n  "iat": ' + Math.floor(Date.now() / 1000) + '\n}' },
-        { id: 'key', label: '키 (HS 시크릿 또는 RS 개인키 PEM)', rows: 2, placeholder: 'your-256-bit-secret' },
+        { id: 'key', label: '키 (HS 시크릿 또는 RSA/EC 개인키 PEM)', rows: 2, placeholder: 'your-256-bit-secret' },
       ],
       options: [{ id: 'alg', label: '알고리즘', type: 'select', values: JWT_ALGS }],
       actions: [{ id: 'sign', label: 'JWT 생성' }],
@@ -1025,14 +1027,14 @@ tool({
       async process(v, o, action, signal) {
         const payload = JSON.stringify(JSON.parse(v.payload));
         const header = JSON.stringify({ alg: o.alg, typ: 'JWT' });
+        const message = b64url(header) + '.' + b64url(payload);
         if (HS[o.alg]) {
           if (!v.key) throw new Error('HMAC 시크릿을 입력하세요.');
-          const si = b64url(header) + '.' + b64url(payload);
-          return si + '.' + await jwtMac(o.alg, si, v.key, signal);
+          return message + '.' + await jwtMac(o.alg, message, v.key, signal);
         }
         if (!v.key.trim()) throw new Error('RSA 또는 EC 개인키 PEM을 입력하세요.');
-        await loadScript(LIB.jsrsasign);
-        return KJUR.jws.JWS.sign(o.alg, header, payload, v.key);
+        const signature = await runPki('signature', { alg: o.alg, jwt: true, pem: v.key.trim(), message }, signal);
+        return message + '.' + signature;
       },
     });
     const updateWeakSecret = () => {

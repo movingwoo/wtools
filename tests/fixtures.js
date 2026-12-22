@@ -1,6 +1,7 @@
 // 테스트용 이미지·인증서 재료 생성기.
 // 바이너리 파일과 개인키를 저장소에 커밋하지 않도록, 필요한 재료를 테스트 실행 중에 만든다.
 import { execFileSync } from 'node:child_process';
+import { createPublicKey } from 'node:crypto';
 import { closeSync, openSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -324,6 +325,20 @@ export const PKI = {
   san: ['test.wtools.local', 'www.test.wtools.local', '127.0.0.1'],
 };
 
+// RFC 7515 Appendix A.3. Only the public coordinates are needed for verification.
+export function es256Example() {
+  const key = createPublicKey({ format: 'jwk', key: {
+    kty: 'EC', crv: 'P-256', x: 'f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU',
+    y: 'x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0',
+  } });
+  const token = [
+    'eyJhbGciOiJFUzI1NiJ9',
+    'eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ',
+    'DtEhU3ljbEg8L38VWAfUAqOyKAM6-Xx-F4GawxaepmXFCgfTjDxw5djxLa8ISlSApmWQxfKTUJqPP3-Kg6NU1Q',
+  ].join('.');
+  return [token, key.export({ type: 'spki', format: 'pem' })];
+}
+
 export function makeTestPki({ workflow = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'wtools-pki-'));
   const run = (...args) => execFileSync('openssl', args, { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -344,6 +359,13 @@ export function makeTestPki({ workflow = false } = {}) {
     run('pkcs8', '-topk8', '-nocrypt', '-in', 'ec.pem', '-out', 'ec-pkcs8.pem');
     run('pkcs8', '-topk8', '-in', 'rsa.pem', '-out', 'rsa-enc.pem', '-v2', 'aes-256-cbc', '-passout', 'pass:' + PKI.passphrase);
     if (workflow) {
+      run('pkey', '-in', 'rsa.pem', '-traditional', '-out', 'rsa-pkcs1.pem');
+      run('pkey', '-in', 'ec.pem', '-traditional', '-aes-256-cbc', '-passout', 'pass:' + PKI.passphrase, '-out', 'ec-enc.pem');
+      run('req', '-x509', '-new', '-key', 'rsa.pem', '-out', 'pss-cert.pem', '-days', '30',
+        '-sha256', '-sigopt', 'rsa_padding_mode:pss', '-sigopt', 'rsa_pss_saltlen:32', '-subj', PKI.subject);
+      run('req', '-x509', '-new', '-key', 'ec.pem', '-out', 'ec-cert.pem', '-days', '30', '-sha256', '-subj', PKI.subject);
+      run('req', '-new', '-key', 'ec.pem', '-out', 'ec-request.csr', '-sha256', '-subj', PKI.subject,
+        '-addext', 'subjectAltName=IP:2001:db8::1,email:local@example.com');
       run('dsaparam', '-out', 'dsa-param.pem', '2048');
       run('genpkey', '-paramfile', 'dsa-param.pem', '-out', 'dsa-key.pem');
       run('req', '-x509', '-new', '-key', 'dsa-key.pem', '-out', 'dsa-cert.pem',
@@ -408,6 +430,7 @@ crlDistributionPoints = URI:https://status.wtools.test/intermediate.crl
       run('ca', '-batch', '-config', 'intermediate-ca.cnf', '-in', 'request.csr', '-out', 'leaf.pem', '-notext');
       run('x509', '-in', 'intermediate.pem', '-outform', 'DER', '-out', 'intermediate.der');
       run('ca', '-gencrl', '-config', 'intermediate-ca.cnf', '-out', 'clean-crl.pem');
+      run('ocsp', '-issuer', 'intermediate.pem', '-cert', 'leaf.pem', '-no_nonce', '-reqout', 'ocsp-request.der');
       run('ocsp', '-index', 'index.txt', '-rsigner', 'intermediate.pem', '-rkey', 'intermediate-key.pem',
         '-CA', 'intermediate.pem', '-issuer', 'intermediate.pem', '-cert', 'leaf.pem',
         '-respout', 'ocsp-good.der', '-ndays', '7');
@@ -415,7 +438,7 @@ crlDistributionPoints = URI:https://status.wtools.test/intermediate.crl
       run('ca', '-gencrl', '-config', 'intermediate-ca.cnf', '-out', 'revoked-crl.pem');
       run('ocsp', '-index', 'index.txt', '-rsigner', 'intermediate.pem', '-rkey', 'intermediate-key.pem',
         '-CA', 'intermediate.pem', '-issuer', 'intermediate.pem', '-cert', 'leaf.pem',
-        '-respout', 'ocsp-revoked.der', '-ndays', '7');
+        '-respout', 'ocsp-revoked.der', '-ndays', '7', '-resp_key_id');
     }
     const read = (name) => readFileSync(join(dir, name), 'utf8');
     const result = {
@@ -426,11 +449,14 @@ crlDistributionPoints = URI:https://status.wtools.test/intermediate.crl
       ecPkcs8Key: read('ec-pkcs8.pem'), encryptedRsaKey: read('rsa-enc.pem'),
     };
     if (workflow) Object.assign(result, {
+      pkcs1Key: read('rsa-pkcs1.pem'), encryptedEcKey: read('ec-enc.pem'),
+      pssCert: read('pss-cert.pem'), ecCert: read('ec-cert.pem'), ecCsr: read('ec-request.csr'),
       csr: read('request.csr'), leafCert: read('leaf.pem'),
       intermediateCert: read('intermediate.pem'), rootCert: read('root.pem'),
       dsaCert: read('dsa-cert.pem'),
       intermediateDer: readFileSync(join(dir, 'intermediate.der')),
       cleanCrl: read('clean-crl.pem'), revokedCrl: read('revoked-crl.pem'),
+      ocspRequest: readFileSync(join(dir, 'ocsp-request.der')),
       ocspGood: readFileSync(join(dir, 'ocsp-good.der')),
       ocspRevoked: readFileSync(join(dir, 'ocsp-revoked.der')),
     });

@@ -2,6 +2,7 @@
 // 개인키는 커밋하지 않으므로 자체 서명 인증서와 키를 테스트 실행 중에 만들고,
 // SSH 공개키는 GitHub가 공개한 호스트 키 벡터를 쓴다 (지문은 node crypto로 교차 검증).
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { test, expect, toolCases, openTool, ioSection, setOption, fillInputs, clickAction, kvValue, grabDownload } from '../helpers.js';
 import { PKI, makeTestPki, pemToDer } from '../fixtures.js';
 
@@ -55,6 +56,11 @@ const cases = [
 
   /* ---------- PKCS#10 CSR ---------- */
   {
+    name: 'pkcs10-csr: OpenSSL EC 요청의 IPv6와 이메일 대체 이름', tool: 'pkcs10-csr', io: 1,
+    inputs: pki.ecCsr, action: 'CSR 검사',
+    kv: { '자체 서명': '유효', '주체 대체 이름 (SAN)': 'IP:2001:db8::1, EMAIL:local@example.com', '공개키': 'EC / secp256r1' },
+  },
+  {
     name: 'pkcs10-csr: OpenSSL CSR 파싱과 자체 서명 검사', tool: 'pkcs10-csr', io: 1,
     inputs: pki.csr, action: 'CSR 검사',
     kv: {
@@ -86,6 +92,19 @@ const cases = [
 
   /* ---------- 인증서 체인 ---------- */
   {
+    name: 'certificate-chain: 발급자 없는 단일 인증서는 온라인 폐기 상태 미확인', tool: 'certificate-chain',
+    inputs: pki.cert, action: '온라인 AIA·OCSP·CRL 확인', htmlContains: ['온라인 폐기 상태를 확인하지 못했습니다.'],
+  },
+  {
+    name: 'certificate-chain: 서명이 일치하지 않는 CRL 거부', tool: 'certificate-chain',
+    inputs: [pki.leafCert + pki.intermediateCert, pki.rootCert, '', tamperPemSignature(pki.cleanCrl, 'X509 CRL')],
+    action: '체인 검증', htmlContains: ['로컬 CRL: 검증 실패', '서명이 발급자 인증서와 맞지 않습니다.'],
+  },
+  ...[['ECDSA', pki.ecCert], ['RSA-PSS', pki.pssCert], ['DSA', pki.dsaCert]].map(([algorithm, inputs]) => ({
+    name: 'certificate-chain: OpenSSL ' + algorithm + ' 자체 서명', tool: 'certificate-chain',
+    inputs, action: '체인 검증', htmlContains: ['인증서 1개의 기간·제약·서명 검증을 통과했습니다.', '자체 서명 유효'],
+  })),
+  {
     name: 'certificate-chain: 뒤섞인 서버·중간·루트 체인 정렬과 검증', tool: 'certificate-chain',
     inputs: `${pki.rootCert}\n${pki.leafCert}\n${pki.intermediateCert}`, action: '체인 검증',
     htmlContains: ['인증서 3개의 기간·제약·서명 검증을 통과했습니다.', '서버/말단', '중간 1', '루트', '상위 서명 유효', '자체 서명 유효'],
@@ -102,6 +121,9 @@ const cases = [
   },
 
   /* ---------- asn1-parse ---------- */
+  ...['30800000', '308103020101', '3003020101020101', '3003020201', '02020001', '060180', '03020101'].map(inputs => ({
+    name: 'asn1-parse: 잘못된 DER 거부 ' + inputs, tool: 'asn1-parse', inputs, output: /^⚠ ASN\.1/,
+  })),
   {
     name: 'asn1-parse: 작은 DER 구조', tool: 'asn1-parse', inputs: '30 09 02 01 01 13 04 61 62 63 64',
     output: "SEQUENCE\n  INTEGER 01\n  PrintableString 'abcd'\n",
@@ -116,6 +138,9 @@ const cases = [
   },
 
   /* ---------- pem-hex ---------- */
+  { name: 'pem-hex: 일치하지 않는 헤더 거부', tool: 'pem-hex', inputs: '-----BEGIN A-----\nAQ==\n-----END B-----',
+    action: 'PEM → Hex', output: /^⚠ PEM/ },
+  { name: 'pem-hex: 홀수 길이 Hex 거부', tool: 'pem-hex', inputs: 'aa:b', action: 'Hex → PEM', output: /^⚠ .*Hex/ },
   { name: 'pem-hex: PEM → Hex는 DER 바이트', tool: 'pem-hex', inputs: pki.cert, action: 'PEM → Hex', output: CERT_HEX },
 
   /* ---------- ssh-hostkey ---------- */
@@ -141,6 +166,12 @@ const cases = [
   { name: 'ssh-hostkey: 키 데이터가 없으면 에러', tool: 'ssh-hostkey', inputs: 'ssh-ed25519 not-a-key', htmlError: 'Base64 키 데이터를 찾을 수 없습니다.' },
 
   /* ---------- privkey-info ---------- */
+  { name: 'privkey-info: PKCS#1 RSA 개인키', tool: 'privkey-info', inputs: pki.pkcs1Key,
+    kv: { '공개키 PEM': pki.rsaPublicKey.trim() } },
+  { name: 'privkey-info: OpenSSL 전통 형식의 암호화된 EC 개인키', tool: 'privkey-info', inputs: pki.encryptedEcKey,
+    options: { '패스프레이즈(암호화된 키)': PKI.passphrase }, kv: { '공개키 PEM': pki.ecPublicKey.trim() } },
+  { name: 'privkey-info: 잘못된 패스프레이즈', tool: 'privkey-info', inputs: pki.encryptedRsaKey,
+    options: { '패스프레이즈(암호화된 키)': 'wrong' }, htmlError: /패스프레이즈를 확인/ },
   {
     name: 'privkey-info: RSA 2048 개인키', tool: 'privkey-info', inputs: pki.rsaKey,
     kv: {
@@ -163,7 +194,7 @@ const cases = [
     kv: { '키 타입': 'RSA', '키 크기': '2048 bit' },
   },
   { name: 'privkey-info: 패스프레이즈가 없으면 에러', tool: 'privkey-info', inputs: pki.encryptedRsaKey, htmlError: /.+/ },
-  // 인증서·공개키 PEM도 KEYUTIL이 읽어주므로 공개 정보만 표시된다
+  // 인증서·공개키 PEM은 공개 정보만 표시한다
   {
     name: 'privkey-info: 인증서를 넣으면 공개키 정보', tool: 'privkey-info', inputs: pki.cert,
     kv: { '키 타입': 'RSA', '키 크기': '2048 bit', '공개 지수 (e)': '65537' },
@@ -194,32 +225,18 @@ test('pkcs10-csr: RSA 개인키로 생성한 CSR을 다시 파싱하면 주체�
 test('DSA 인증서와 서명: 변조 및 0 경계값 위조를 거부한다', async ({ page }) => {
   await page.goto('/');
   const result = await page.evaluate(async ({ certificate, tamperedCertificate }) => {
-    const script = document.createElement('script');
-    script.src = globalThis.WTOOLS_DEPENDENCIES.cdn.jsrsasign.url;
-    script.integrity = globalThis.WTOOLS_DEPENDENCIES.cdn.jsrsasign.integrity;
-    script.crossOrigin = 'anonymous';
-    await new Promise((resolve, reject) => {
-      script.onload = resolve;
-      script.onerror = reject;
-      document.head.append(script);
-    });
-    const valid = new X509(certificate);
-    const tampered = new X509(tamperedCertificate);
-    const publicKey = valid.getPublicKey();
-    let zeroBoundary = false;
-    try {
-      const verifier = new KJUR.crypto.Signature({ alg: 'SHA256withDSA' });
-      verifier.init(publicKey);
-      verifier.updateString('공격자가 바꾼 메시지');
-      // FIPS 186-4는 0 < r,s < q를 요구한다. 과거 구현은 r=s=0을 받아
-      // 임의 메시지의 보편 위조가 가능했다.
-      zeroBoundary = verifier.verify('3006020100020100');
-    } catch { /* 명시적 거부도 올바른 결과다. */ }
+    const { parseCertificate } = await import('/js/lib/pki/certificate.js');
+    const { verifySigned } = await import('/js/lib/pki/signatures.js');
+    const valid = parseCertificate(certificate);
+    const tampered = parseCertificate(tamperedCertificate);
+    const verify = (data, signature) => verifySigned(valid.key, valid.algorithm, data, signature);
+    // FIPS 186-4는 0 < r,s < q를 요구한다. 과거 구현은 r=s=0을 받아
+    // 임의 메시지의 보편 위조가 가능했다.
     return {
-      algorithm: valid.getSignatureAlgorithmField(),
-      valid: valid.verifySignature(publicKey),
-      tampered: tampered.verifySignature(publicKey),
-      zeroBoundary,
+      algorithm: valid.sigalg,
+      valid: await verify(valid.data, valid.signature),
+      tampered: await verify(tampered.data, tampered.signature),
+      zeroBoundary: await verify(new TextEncoder().encode('공격자가 바꾼 메시지'), Uint8Array.of(48, 6, 2, 1, 0, 2, 1, 0)),
     };
   }, {
     certificate: pki.dsaCert,
@@ -286,14 +303,31 @@ test('certificate-chain: 호스트명 불일치와 로컬 CRL 폐기를 실패�
   await expect(io.locator('.out-html')).toContainText('폐기된 것으로 기록되어 있습니다.');
 });
 
+test('certificate-chain: OCSP 응답의 발급자 키 해시와 일련번호가 모두 일치해야 한다', async ({ page }) => {
+  await page.goto('/');
+  const results = await page.evaluate(async ({ leaf, parent, response }) => {
+    const { parseCertificate } = await import('/js/lib/pki/certificate.js');
+    const { ocspRequest, verifyOcsp } = await import('/js/lib/pki/revocation.js');
+    const ca = parseCertificate(parent);
+    const request = await ocspRequest(parseCertificate(leaf), ca);
+    const check = overrides => verifyOcsp(Uint8Array.from(response), ca, { ...request, ...overrides })
+      .catch(error => error.message);
+    return Promise.all([check({}), check({ key: new Uint8Array(20) }), check({ serial: ca.serialDer })]);
+  }, { leaf: pki.leafCert, parent: pki.intermediateCert, response: [...pki.ocspGood] });
+  expect(results).toEqual(['good', expect.stringContaining('CertID'), expect.stringContaining('CertID')]);
+});
+
 test('certificate-chain: 명시적 온라인 검사로 AIA 체인을 보완하고 서명된 OCSP·CRL을 확인한다', async ({ page }) => {
+  let ocspRequest;
   await page.route('https://status.wtools.test/**', async (route) => {
     const url = route.request().url();
     const headers = { 'Access-Control-Allow-Origin': '*' };
     if (url.endsWith('/intermediate.der'))
       return route.fulfill({ status: 200, headers, contentType: 'application/pkix-cert', body: pki.intermediateDer });
-    if (url.endsWith('/ocsp'))
+    if (url.endsWith('/ocsp')) {
+      ocspRequest = route.request().postDataBuffer();
       return route.fulfill({ status: 200, headers, contentType: 'application/ocsp-response', body: pki.ocspGood });
+    }
     if (url.endsWith('.crl'))
       return route.fulfill({ status: 200, headers, contentType: 'application/pkix-crl', body: Buffer.from(pki.cleanCrl) });
     return route.fulfill({ status: 404, headers, body: 'not found' });
@@ -305,6 +339,7 @@ test('certificate-chain: 명시적 온라인 검사로 AIA 체인을 보완하�
   await expect(io).toHaveAttribute('aria-busy', 'false');
   await expect(io.locator('.out-html')).toContainText('AIA 중간 인증서');
   await expect(io.locator('.out-html')).toContainText('OCSP: 폐기되지 않음');
+  expect(ocspRequest).toEqual(pki.ocspRequest);
   await expect(io.locator('.out-html')).toContainText('온라인 CRL: 폐기되지 않음');
   await expect(io.locator('.out-html')).toContainText('제공한 신뢰 앵커까지 암호학적으로 연결되었습니다.');
 });
@@ -477,4 +512,101 @@ test('jwk-pem: JWK Set을 넣으면 안내한다', async ({ page }) => {
   await fillInputs(io, '{"keys":[]}');
   await clickAction(io, 'JWK → PEM');
   await expect(io.locator('.out-html .error')).toHaveText('JWK Set(keys 배열)이 아니라 키 하나를 입력하세요.');
+});
+
+test('pkcs10-csr: 암호화된 EC 키로 만든 요청을 OpenSSL이 검증한다', async ({ page }) => {
+  await openTool(page, 'pkcs10-csr');
+  const io = ioSection(page);
+  await setOption(io, '키 패스프레이즈', PKI.passphrase);
+  await setOption(io, '조직(O)', '한글 조직');
+  await fillInputs(io, [pki.encryptedEcKey, 'IP:2001:db8::1\nEMAIL:local@example.com']);
+  await clickAction(io, 'CSR 생성');
+  const result = io.locator('textarea.out');
+  await expect(result).toHaveValue(/^-----BEGIN CERTIFICATE REQUEST-----/);
+  const input = await result.inputValue();
+  const verified = spawnSync('openssl', ['req', '-verify', '-noout', '-pubkey'], { input, encoding: 'utf8' });
+  expect(verified.status).toBe(0);
+  // OpenSSL 3 prints the verdict to stderr, OpenSSL 4 to stdout.
+  expect(verified.stdout + verified.stderr).toMatch(/verify OK/i);
+  expect(verified.stdout).toContain(pki.ecPublicKey.trim());
+  const inspect = ioSection(page, 1);
+  await fillInputs(inspect, input);
+  await clickAction(inspect, 'CSR 검사');
+  await expect(inspect.locator('.kv')).toContainText('한글 조직');
+  await expect(inspect.locator('.kv')).toContainText('IP:2001:db8::1, EMAIL:local@example.com');
+});
+
+test('certificate-chain: 로컬 검증에는 네트워크 요청이 없고 온라인 조회는 취소·화면 이탈 시 중단된다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = globalThis.fetch;
+    globalThis.requests = [];
+    globalThis.fetch = (addr, opts) => {
+      if (!String(addr).startsWith('https://status.wtools.test/')) return original(addr, opts);
+      const state = { aborted: false };
+      globalThis.requests.push(state);
+      return new Promise((resolve, reject) => opts.signal.addEventListener('abort', () => {
+        state.aborted = true;
+        reject(new DOMException('취소', 'AbortError'));
+      }));
+    };
+  });
+  await openTool(page, 'certificate-chain');
+  const io = ioSection(page);
+  await fillInputs(io, [pki.leafCert, pki.rootCert, '', '']);
+  await clickAction(io, '체인 검증');
+  await expect(io.locator('.out-html')).toContainText('신뢰 앵커');
+  const requests = () => page.evaluate(() => globalThis.requests.map(r => r.aborted));
+  expect(await requests()).toEqual([]);
+  await clickAction(io, '온라인 AIA·OCSP·CRL 확인');
+  await expect.poll(requests).toEqual([false]);
+  await io.getByRole('button', { name: '취소', exact: true }).click();
+  await expect.poll(requests).toEqual([true]);
+  await clickAction(io, '온라인 AIA·OCSP·CRL 확인');
+  await expect.poll(requests).toEqual([true, false]);
+  await page.evaluate(() => { location.hash = '#/'; });
+  await expect.poll(requests).toEqual([true, true]);
+});
+
+test('asn1-parse: 깊이·크기 제한과 잘린 입력을 검사하고 정상 작업을 재개한다', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    const { der, seq, tlv, MAX_DER } = await import('/js/lib/pki/der.js');
+    const { runPki } = await import('/js/lib/pki/client.js');
+    let nested = Uint8Array.of(5, 0);
+    for (let i = 0; i < 33; i++) nested = seq(nested);
+    const rejected = (bytes) => {
+      try { der(bytes); return false; } catch (err) { return /[가-힣]/.test(err.message); }
+    };
+    const input = seq(Uint8Array.of(4, 0x81, 128, ...new Uint8Array(128)));
+    const max = tlv(4, new Uint8Array(MAX_DER - 5));
+    const fields = new Uint8Array(240000);
+    for (let i = 0; i < fields.length; i += 2) fields[i] = 5;
+    const errors = [rejected(nested), rejected(new Uint8Array(MAX_DER + 1)), rejected(seq(fields))];
+    for (let i = 0; i < input.length; i++) errors.push(rejected(input.subarray(0, i)));
+    const controller = new AbortController();
+    const pending = runPki('dump', { text: '020101' }, controller.signal);
+    controller.abort();
+    return [der(max).raw.length === MAX_DER, errors.every(Boolean), await pending.catch(e => e.name),
+      await runPki('dump', { text: '020101' })];
+  });
+  expect(result).toEqual([true, true, 'AbortError', 'INTEGER 01\n']);
+});
+
+test.describe('공개키 모듈 첫 로드 실패', () => {
+  // A failed module request is intentional. Check that a fresh Worker can retry.
+  test.use({ allowConsoleErrors: ['Failed to load resource'] });
+  for (const file of ['client.js', 'certificate.js']) {
+    test(`x509-parse: ${file} 로드 실패 후 다시 시도`, async ({ page, browserName }) => {
+      test.skip(browserName !== 'chromium' && file === 'certificate.js', '다른 엔진에서는 Worker의 모듈 요청을 가로챌 수 없습니다.');
+      const blocked = '**/js/lib/pki/' + file + '*';
+      await page.route(blocked, route => route.abort());
+      await openTool(page, 'x509-parse');
+      const io = ioSection(page);
+      await fillInputs(io, pki.cert);
+      await expect(io.locator('.out-html .error')).toContainText('연결을 확인하고 다시 시도하세요.');
+      await page.unroute(blocked);
+      await clickAction(io, '다시 시도');
+      await expect.poll(() => kvValue(io, '시리얼 번호')).toBe(PKI.serialHex);
+    });
+  }
 });

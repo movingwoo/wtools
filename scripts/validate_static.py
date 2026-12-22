@@ -50,7 +50,6 @@ EXTERNAL_EXECUTABLE_CALL = re.compile(
 SCRIPT_TAG_PATTERN = re.compile(r'<script\b([^>]*)>', re.IGNORECASE)
 HTML_ATTR_PATTERN = re.compile(r'([\w-]+)=["\']([^"\']*)["\']')
 DEPENDENCY_GLOBALS = {
-  'jsrsasign': ('ASN1HEX', 'KEYUTIL', 'KJUR', 'X509', 'X509CRL', 'hextopem', 'pemtohex'),
   'bcrypt': ('bcrypt',),
   'hashWasm': ('hashwasm',),
   'tweetnacl': ('nacl',),

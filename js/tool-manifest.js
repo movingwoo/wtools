@@ -40,7 +40,7 @@ export const TOOL_MANIFESTS = Object.freeze([
       ]
     },
     "module": "./tools/encoding.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "base32",
@@ -49,7 +49,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "텍스트를 Base32(RFC 4648)로 변환하거나 복원합니다. 표준·Extended Hex·커스텀 알파벳을 지원합니다.",
     "keywords": "b32 encode decode otp secret rfc4648",
     "module": "./tools/encoding.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "base58",
@@ -58,7 +58,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "Base58(비트코인/리플/플리커 알파벳)로 변환하거나 복원합니다. Base58Check 체크섬을 지원합니다.",
     "keywords": "base58 b58 bitcoin btc address wif ripple flickr ipfs check checksum",
     "module": "./tools/encoding.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "base85",
@@ -67,7 +67,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "Ascii85(btoa), Adobe(<~ ~>), Z85 형식으로 변환하거나 복원합니다.",
     "keywords": "base85 b85 ascii85 a85 adobe z85 zeromq btoa git binary patch",
     "module": "./tools/encoding.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "url-encode",
@@ -95,7 +95,7 @@ export const TOOL_MANIFESTS = Object.freeze([
       ]
     },
     "module": "./tools/encoding.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "url-parser",
@@ -122,7 +122,7 @@ export const TOOL_MANIFESTS = Object.freeze([
       ]
     },
     "module": "./tools/encoding.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "punycode",
@@ -131,7 +131,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "한글·유니코드 도메인과 ASCII(xn--) 표기를 상호 변환합니다.",
     "keywords": "punycode idn idna xn-- 국제화 도메인 한글도메인 한국 domain unicode rfc3492",
     "module": "./tools/encoding.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "html-entities",
@@ -140,7 +140,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "HTML 특수문자를 엔티티(&amp;lt; 등)로 변환하거나 복원합니다.",
     "keywords": "escape unescape",
     "module": "./tools/encoding.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "quoted-printable",
@@ -149,7 +149,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "메일 본문의 Quoted-Printable(=XX)과 헤더의 encoded-word(=?UTF-8?Q?...?=)를 변환합니다.",
     "keywords": "quoted printable qp mime email rfc2045 rfc2047 encoded word header 메일",
     "module": "./tools/encoding.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "unicode-escape",
@@ -158,7 +158,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "텍스트를 \\uXXXX 등 유니코드 이스케이프로 변환하거나 복원합니다.",
     "keywords": "escape codepoint",
     "module": "./tools/encoding.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "morse",
@@ -167,7 +167,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "텍스트 ↔ 모스 부호를 변환합니다. 단어 구분은 / 를 사용합니다.",
     "keywords": "morse code",
     "module": "./tools/encoding.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "text-binary",
@@ -176,7 +176,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "텍스트를 바이트 단위 2진수(UTF-8)로 변환하거나 복원합니다.",
     "keywords": "binary ascii bits",
     "module": "./tools/encoding.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "base-convert",
@@ -185,7 +185,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "정수를 2진수, 8진수, 10진수, 16진수 등 임의 진법(2~36)으로 변환합니다.",
     "keywords": "radix binary octal hex decimal",
     "module": "./tools/encoding.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "roman",
@@ -194,7 +194,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "아라비아 숫자(1~3999) ↔ 로마 숫자를 변환합니다.",
     "keywords": "roman numeral",
     "module": "./tools/encoding.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "jwt",
@@ -226,7 +226,7 @@ export const TOOL_MANIFESTS = Object.freeze([
       ]
     },
     "module": "./tools/encoding.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "json-query",

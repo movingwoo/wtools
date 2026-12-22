@@ -1,51 +1,18 @@
 // 공개키 / 인증서
 import { tool, makeIO, h, kvTable, strToBytes, bytesToHex, hexToBytes, bytesToStr, bytesToB64, b64ToBytes, concatBytes, loadScript, LIB, requireFeature, download } from '../core.js';
 
-import { digestBytes } from '../lib/crypto/worker-client.js';
+import { runPki, digestBytes } from '../lib/crypto/worker-client.js';
 
 const CAT = '공개키 / 인증서';
 
-/* KEYUTIL.getPEM은 isPublic인 키 객체만 공개키 PEM으로 내보내므로, 개인키 객체에는 쓸 수 없다.
-   개인키가 함께 들고 있는 공개 부분(RSA n·e, EC 곡선·공개점)으로 직접 SPKI를 만든다. */
-function publicKeyPem(key) {
-  return hextopem(new KJUR.asn1.x509.SubjectPublicKeyInfo(key).tohex(), 'PUBLIC KEY').replace(/\r\n/g, '\n').trim();
-}
-
-function parseCertificateTime(value) {
-  const match = value.match(/^(\d{2}|\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(?:\.(\d+))?Z$/);
-  if (!match) return null;
-  let year = Number(match[1]);
-  if (match[1].length === 2) year += year >= 50 ? 1900 : 2000;
-  const date = new Date(Date.UTC(year, Number(match[2]) - 1, Number(match[3]),
-    Number(match[4]), Number(match[5]), Number(match[6]),
-    match[7] ? Math.round(Number(`0.${match[7]}`) * 1000) : 0));
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
-function formatCertificateTime(value) {
-  const date = parseCertificateTime(value);
-  return date ? date.toISOString().replace('T', ' ').replace('.000Z', ' UTC') : value;
-}
-
-function keyDetails(key) {
-  if (key.type === 'RSA') return { algorithm: 'RSA', detail: `${key.n.bitLength()} bit` };
-  if (key.type === 'EC') return { algorithm: 'EC', detail: key.curveName || '알 수 없는 곡선' };
-  return { algorithm: key.type || '알 수 없음', detail: '-' };
+function formatCertificateTime(date) {
+  return date.toISOString().replace('T', ' ').replace('.000Z', ' UTC');
 }
 
 async function publicKeyFingerprint(spkiHex) {
   requireFeature('webcrypto', globalThis.crypto?.subtle);
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', hexToBytes(spkiHex)));
   return bytesToHex(digest).match(/.{2}/g).join(':');
-}
-
-function csrSanArray(param) {
-  return param.extreq?.find((ext) => ext.extname === 'subjectAltName')?.array || [];
-}
-
-function normalizeCsrPem(text) {
-  return text.trim().replace(/-----BEGIN NEW CERTIFICATE REQUEST-----/, '-----BEGIN CERTIFICATE REQUEST-----')
-    .replace(/-----END NEW CERTIFICATE REQUEST-----/, '-----END CERTIFICATE REQUEST-----');
 }
 
 function formatGeneralNames(names) {
@@ -65,10 +32,12 @@ function validateDnValue(label, value) {
 }
 
 function parseRequestedSans(text) {
+  if (text.length > 1024 * 1024) throw new Error('SAN 입력은 1,048,576자 이하여야 합니다.');
   const result = [];
   for (const [index, raw] of text.split(/\r?\n/).entries()) {
     const value = raw.trim();
     if (!value) continue;
+    if (result.length >= 1024) throw new Error('SAN은 최대 1024개입니다.');
     const match = value.match(/^(DNS|IP|EMAIL):(.+)$/i);
     const type = match ? match[1].toUpperCase() : 'DNS';
     const name = (match ? match[2] : value).trim();
@@ -85,197 +54,6 @@ function parseRequestedSans(text) {
     }
   }
   return result;
-}
-
-function certificateBlocks(text, { label = '인증서', max = 20, required = true } = {}) {
-  const blocks = text.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g) || [];
-  const remainder = text.replace(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g, '').trim();
-  if (remainder) throw new Error(`${label}에는 CERTIFICATE PEM 블록만 입력하세요.`);
-  if (required && !blocks.length) throw new Error(`${label} PEM 블록을 하나 이상 입력하세요.`);
-  if (blocks.length > max) throw new Error(`${label}는 한 번에 ${max}개까지만 처리할 수 있습니다.`);
-  return blocks.map((block) => block.trim());
-}
-
-function certificateRecord(pem, label, { trusted = false, fetched = false } = {}) {
-  let x509;
-  try { x509 = new X509(pem); }
-  catch { throw new Error(`${label}을(를) X.509 인증서로 읽지 못했습니다.`); }
-  let basicConstraints, keyUsage = '', extKeyUsage, nameConstraints, extensions = [];
-  try { basicConstraints = x509.getExtBasicConstraints(); } catch { basicConstraints = undefined; }
-  try { keyUsage = x509.getExtKeyUsageString(); } catch { keyUsage = ''; }
-  try { extKeyUsage = x509.getExtExtKeyUsage(); } catch { extKeyUsage = undefined; }
-  try { nameConstraints = x509.getExtNameConstraints(); } catch { nameConstraints = undefined; }
-  try { extensions = x509.getExtParamArray() || []; } catch { extensions = []; }
-  let aia = {}, crlUrls = [];
-  try { aia = x509.getExtAIAInfo() || {}; } catch { aia = {}; }
-  try { crlUrls = x509.getExtCRLDistributionPointsURI() || []; } catch { crlUrls = []; }
-  return {
-    pem, x509, hex: pemtohex(pem), label, trusted, fetched,
-    subject: x509.getSubjectString(), issuer: x509.getIssuerString(),
-    subjectCanon: x509.getSubject(true)?.canon || x509.getSubjectString(),
-    issuerCanon: x509.getIssuer(true)?.canon || x509.getIssuerString(),
-    notBefore: parseCertificateTime(x509.getNotBefore()), notAfter: parseCertificateTime(x509.getNotAfter()),
-    basicConstraints, keyUsage, extKeyUsage, nameConstraints, extensions,
-    ski: x509.getExtSubjectKeyIdentifier()?.kid?.hex || '',
-    aki: x509.getExtAuthorityKeyIdentifier()?.kid?.hex || '',
-    sigalg: x509.getSignatureAlgorithmField(),
-    aiaIssuerUrls: aia.caissuer || [], ocspUrls: aia.ocsp || [], crlUrls,
-  };
-}
-
-function verifiesCertificate(child, parent) {
-  try { return child.x509.verifySignature(parent.x509.getPublicKey()); } catch { return false; }
-}
-
-function chooseCertificateParent(child, records) {
-  let candidates = records.filter((parent) => parent !== child && parent.subjectCanon === child.issuerCanon);
-  if (candidates.length > 1 && child.aki) {
-    const keyed = candidates.filter((parent) => parent.ski && parent.ski === child.aki);
-    if (keyed.length) candidates = keyed;
-  }
-  if (candidates.length > 1) {
-    const signed = candidates.filter((parent) => verifiesCertificate(child, parent));
-    if (signed.length) candidates = signed;
-  }
-  if (candidates.length > 1)
-    throw new Error(`발급자 후보가 여러 개라 체인을 확정할 수 없습니다: ${child.subject}`);
-  return candidates[0] || null;
-}
-
-function resolveCertificatePath(chainRecords, anchorRecords, { allowUnused = false } = {}) {
-  const byHex = new Map();
-  for (const record of [...chainRecords, ...anchorRecords]) {
-    const existing = byHex.get(record.hex);
-    if (existing) {
-      existing.trusted ||= record.trusted;
-      continue;
-    }
-    byHex.set(record.hex, record);
-  }
-  const records = [...byHex.values()];
-  const chain = chainRecords.map((record) => byHex.get(record.hex));
-  const parentSet = new Set();
-  for (const child of chain) {
-    const parent = chooseCertificateParent(child, records);
-    if (parent && chain.includes(parent)) parentSet.add(parent);
-  }
-  let leaves = chain.filter((record) => !record.basicConstraints?.cA);
-  if (leaves.length !== 1) leaves = chain.filter((record) => !parentSet.has(record));
-  if (leaves.length !== 1)
-    throw new Error('서로 연결되지 않거나 분기된 인증서가 있습니다. 하나의 체인에 속한 PEM만 입력하세요.');
-
-  const ordered = [], seen = new Set();
-  let current = leaves[0];
-  while (current) {
-    if (seen.has(current)) throw new Error('인증서 발급자 관계가 순환합니다.');
-    seen.add(current);
-    ordered.push(current);
-    if (current.trusted) break;
-    current = chooseCertificateParent(current, records);
-  }
-  const unused = [...new Set(chain)].filter((record) => !seen.has(record));
-  if (!allowUnused && unused.length)
-    throw new Error('모든 인증서를 하나의 체인으로 연결하지 못했습니다. 누락되거나 관계없는 PEM을 확인하세요.');
-  return { ordered, unused, records };
-}
-
-function canonicalHost(value) {
-  const raw = value.trim();
-  if (!raw) return null;
-  if (/\s|[/@?#]/.test(raw)) throw new Error('호스트 이름에는 스킴, 경로, 사용자 정보나 공백을 넣지 마세요.');
-  const bracketed = raw.includes(':') && !raw.startsWith('[') ? `[${raw}]` : raw;
-  let parsed;
-  try { parsed = new URL(`https://${bracketed}/`); }
-  catch { throw new Error('검사할 호스트 이름 또는 IP 주소가 올바르지 않습니다.'); }
-  if (parsed.port) throw new Error('호스트 이름에는 포트를 넣지 마세요.');
-  const host = parsed.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase();
-  const ipv4 = /^\d+\.\d+\.\d+\.\d+$/.test(host);
-  if (ipv4 && host.split('.').some((part) => Number(part) > 255))
-    throw new Error('IPv4 주소의 각 숫자는 0~255 범위여야 합니다.');
-  return { value: host, ip: ipv4 || host.includes(':') };
-}
-
-function dnsNameMatches(host, pattern) {
-  const left = host.toLowerCase().replace(/\.$/, '');
-  const right = pattern.toLowerCase().replace(/\.$/, '');
-  if (!right.includes('*')) return left === right;
-  if (!right.startsWith('*.') || right.slice(2).includes('*') || right.slice(2).startsWith('xn--')) return false;
-  const suffix = right.slice(2);
-  return left.endsWith(`.${suffix}`) && left.split('.').length === suffix.split('.').length + 1;
-}
-
-function certificateCommonName(record) {
-  const rdns = record.x509.getSubject()?.array || [];
-  for (const rdn of rdns) for (const attr of rdn) if (attr.type === 'CN') return attr.value;
-  return '';
-}
-
-function checkCertificateHostname(record, input) {
-  const host = canonicalHost(input);
-  if (!host) return null;
-  let names = [];
-  try { names = record.x509.getExtSubjectAltName()?.array || []; } catch { names = []; }
-  if (host.ip) {
-    const candidates = names.filter((name) => name.ip).map((name) => canonicalHost(name.ip)?.value);
-    return { valid: candidates.includes(host.value), host: host.value, candidates, legacyCn: false };
-  }
-  const candidates = names.filter((name) => name.dns).map((name) => name.dns);
-  if (candidates.length)
-    return { valid: candidates.some((name) => dnsNameMatches(host.value, name)), host: host.value, candidates, legacyCn: false };
-  const cn = certificateCommonName(record);
-  return { valid: !!cn && dnsNameMatches(host.value, cn), host: host.value, candidates: cn ? [cn] : [], legacyCn: !!cn };
-}
-
-function dnsWithinConstraint(name, constraint) {
-  const dns = name.toLowerCase().replace(/\.$/, '');
-  const base = constraint.toLowerCase().replace(/\.$/, '');
-  if (base.startsWith('.')) return dns.endsWith(base) && dns.length > base.length;
-  return dns === base || dns.endsWith(`.${base}`);
-}
-
-function checkNameConstraints(path, problems) {
-  let leafNames = [];
-  try { leafNames = path[0].x509.getExtSubjectAltName()?.array?.filter((name) => name.dns).map((name) => name.dns) || []; }
-  catch { leafNames = []; }
-  if (!leafNames.length) return;
-  for (const ca of path.slice(1)) {
-    const constraints = ca.nameConstraints;
-    if (!constraints) continue;
-    const unsupported = [...(constraints.permit || []), ...(constraints.exclude || [])]
-      .filter((constraint) => !constraint.dns);
-    if (unsupported.length && constraints.critical)
-      problems.push(`${ca.subject}의 critical Name Constraints에 현재 판정할 수 없는 이름 형식이 있습니다.`);
-    const excluded = (constraints.exclude || []).filter((constraint) => constraint.dns);
-    const permitted = (constraints.permit || []).filter((constraint) => constraint.dns);
-    for (const name of leafNames) {
-      if (excluded.some((constraint) => dnsWithinConstraint(name, constraint.dns)))
-        problems.push(`${name}은(는) ${ca.subject}의 제외된 DNS 이름 제약에 해당합니다.`);
-      if (permitted.length && !permitted.some((constraint) => dnsWithinConstraint(name, constraint.dns)))
-        problems.push(`${name}은(는) ${ca.subject}의 허용된 DNS 이름 제약 밖에 있습니다.`);
-    }
-  }
-}
-
-function crlBlocks(text) {
-  if (!text.trim()) return [];
-  const blocks = text.match(/-----BEGIN (?:X509 )?CRL-----[\s\S]*?-----END (?:X509 )?CRL-----/g) || [];
-  const remainder = text.replace(/-----BEGIN (?:X509 )?CRL-----[\s\S]*?-----END (?:X509 )?CRL-----/g, '').trim();
-  if (remainder || !blocks.length) throw new Error('CRL에는 X509 CRL PEM 블록만 입력하세요.');
-  if (blocks.length > 20) throw new Error('CRL은 한 번에 20개까지만 검사할 수 있습니다.');
-  return blocks.map((pem, index) => {
-    try { return { crl: new X509CRL(pem), pem, label: `입력 CRL ${index + 1}` }; }
-    catch { throw new Error(`${index + 1}번째 CRL을 읽지 못했습니다.`); }
-  });
-}
-
-function certificateNetworkEndpoints(path) {
-  const rows = [];
-  path.forEach((record, index) => {
-    for (const url of record.aiaIssuerUrls) rows.push([`${index + 1}번 AIA 발급자`, url]);
-    for (const url of record.ocspUrls) rows.push([`${index + 1}번 OCSP`, url]);
-    for (const url of record.crlUrls) rows.push([`${index + 1}번 CRL`, url]);
-  });
-  return rows;
 }
 
 function networkUrl(value) {
@@ -325,116 +103,6 @@ async function fetchCertificateResource(url, options, signal) {
   return { bytes, href };
 }
 
-function derCertificateRecord(bytes, label, options) {
-  const pem = bytesToStr(bytes).includes('-----BEGIN CERTIFICATE-----')
-    ? bytesToStr(bytes).trim() : hextopem(bytesToHex(bytes), 'CERTIFICATE').replace(/\r\n/g, '\n').trim();
-  return certificateRecord(pem, label, options);
-}
-
-function derCrlRecord(bytes, label) {
-  const text = bytesToStr(bytes);
-  const value = text.includes('-----BEGIN') ? text.trim() : bytesToHex(bytes);
-  try { return { crl: new X509CRL(value), label }; }
-  catch { throw new Error(`${label} 응답을 X.509 CRL로 읽지 못했습니다.`); }
-}
-
-function crlIssuerCanon(crl) {
-  const issuer = crl.getIssuer();
-  return issuer?.canon || issuer?.str?.toLowerCase() || crl.getIssuerString?.().toLowerCase() || '';
-}
-
-function checkCrlForCertificate(crlRecord, child, parent) {
-  const { crl } = crlRecord;
-  if (crlIssuerCanon(crl) !== parent.subjectCanon) return null;
-  if (parent.keyUsage && !parent.keyUsage.split(',').includes('cRLSign'))
-    return { status: '검증 실패', problem: `${parent.subject} 인증서에 CRL 서명용 cRLSign Key Usage가 없습니다.` };
-  let signature = false;
-  try { signature = crl.verifySignature(parent.x509.getPublicKey()); } catch { signature = false; }
-  if (!signature) return { status: '검증 실패', problem: `${crlRecord.label}의 서명이 발급자 인증서와 맞지 않습니다.` };
-  const now = new Date(), thisUpdate = parseCertificateTime(crl.getThisUpdate());
-  const nextUpdate = parseCertificateTime(crl.getNextUpdate());
-  if (!thisUpdate || thisUpdate > now)
-    return { status: '검증 실패', problem: `${crlRecord.label}의 thisUpdate가 올바르지 않습니다.` };
-  if (nextUpdate && nextUpdate < now)
-    return { status: '만료된 CRL', problem: `${crlRecord.label}의 nextUpdate가 지나 최신 폐기 상태를 보장할 수 없습니다.` };
-  const revoked = crl.findRevCert(child.pem);
-  return revoked
-    ? { status: '폐기됨', problem: `${child.subject} 인증서가 ${crlRecord.label}에 폐기된 것으로 기록되어 있습니다.` }
-    : { status: '폐기되지 않음', good: true };
-}
-
-function sameHexInteger(left, right) {
-  return String(left || '').replace(/^0+/, '').toLowerCase() === String(right || '').replace(/^0+/, '').toLowerCase();
-}
-
-async function parseAndVerifyOcsp(bytes, child, parent) {
-  const responseHex = bytesToHex(bytes);
-  let parsed;
-  try { parsed = new KJUR.asn1.ocsp.OCSPParser().getOCSPResponse(responseHex); }
-  catch { throw new Error('OCSP 응답의 ASN.1 구조를 읽지 못했습니다.'); }
-  if (parsed.resstatus !== 0) throw new Error(`OCSP 응답 상태가 성공이 아닙니다(${parsed.resstatus}).`);
-  const requestHex = KJUR.asn1.ocsp.OCSPUtil.getRequestHex(parent.pem, child.pem, 'sha1');
-  const expected = new KJUR.asn1.ocsp.OCSPParser().getOCSPRequest(requestHex).array[0];
-  const single = parsed.array?.find((entry) => sameHexInteger(entry.certid?.sbjsn, expected.sbjsn));
-  if (!single || single.certid.alg !== expected.alg || single.certid.issname !== expected.issname || single.certid.isskey !== expected.isskey)
-    throw new Error('OCSP 응답의 CertID가 검사한 인증서와 일치하지 않습니다.');
-
-  let basicHex, tbsHex, sigHex;
-  try {
-    const rootChildren = ASN1HEX.getChildIdx(responseHex, 0);
-    const responseBytes = ASN1HEX.getChildIdx(responseHex, rootChildren[1])[0];
-    const responseParts = ASN1HEX.getChildIdx(responseHex, responseBytes);
-    basicHex = ASN1HEX.getV(responseHex, responseParts[1]);
-    const basicParts = ASN1HEX.getChildIdx(basicHex, 0);
-    tbsHex = ASN1HEX.getTLV(basicHex, basicParts[0]);
-    sigHex = ASN1HEX.getV(basicHex, basicParts[2]).slice(2);
-  } catch { throw new Error('OCSP 서명 데이터를 추출하지 못했습니다.'); }
-
-  const responderCandidates = [parent];
-  for (const [index, hex] of (parsed.certs || []).entries()) {
-    const pem = hextopem(hex, 'CERTIFICATE').replace(/\r\n/g, '\n').trim();
-    const record = certificateRecord(pem, `OCSP 응답자 ${index + 1}`);
-    if (!responderCandidates.some((candidate) => candidate.hex === record.hex)) responderCandidates.push(record);
-  }
-  let verified = false;
-  for (const responder of responderCandidates) {
-    const issuerIsResponder = responder.hex === parent.hex;
-    const eku = responder.extKeyUsage?.array || [];
-    const now = new Date();
-    const periodValid = responder.notBefore && responder.notAfter
-      && responder.notBefore <= now && now <= responder.notAfter;
-    const delegated = verifiesCertificate(responder, parent)
-      && periodValid && (eku.includes('OCSPSigning') || eku.includes('1.3.6.1.5.5.7.3.9'));
-    if (!issuerIsResponder && !delegated) continue;
-    let identityMatches = true;
-    if (parsed.respid?.name) {
-      const name = parsed.respid.name.canon || parsed.respid.name.str;
-      identityMatches = !name || name === responder.subjectCanon || name === responder.subject;
-    } else if (parsed.respid?.key) {
-      const keyBits = ASN1HEX.getVbyList(responder.x509.getPublicKeyHex(), 0, [1], '03', true);
-      identityMatches = KJUR.crypto.Util.hashHex(keyBits, 'sha1') === parsed.respid.key;
-    }
-    if (!identityMatches) continue;
-    try {
-      const signature = new KJUR.crypto.Signature({ alg: parsed.alg });
-      signature.init(responder.x509.getPublicKey());
-      signature.updateHex(tbsHex);
-      verified = signature.verify(sigHex);
-    } catch { verified = false; }
-    if (verified) break;
-  }
-  if (!verified) throw new Error('OCSP 응답자 권한 또는 응답 서명을 검증하지 못했습니다.');
-
-  const now = Date.now(), skew = 5 * 60 * 1000;
-  const producedAt = parseCertificateTime(parsed.prodat);
-  const thisUpdate = parseCertificateTime(single.thisupdate);
-  const nextUpdate = parseCertificateTime(single.nextupdate);
-  if (!producedAt || producedAt.getTime() > now + skew) throw new Error('OCSP producedAt이 올바르지 않습니다.');
-  if (!thisUpdate || thisUpdate.getTime() > now + skew) throw new Error('OCSP thisUpdate가 올바르지 않습니다.');
-  if (nextUpdate && nextUpdate.getTime() < now - skew) throw new Error('OCSP nextUpdate가 지나 응답이 만료되었습니다.');
-  return single.status?.status || 'unknown';
-}
-
 tool({
   id: 'x509-parse', cat: CAT, name: 'X.509 인증서 파싱',
   desc: 'PEM 인증서를 파싱해 주체, 발급자, 유효기간, 확장 등을 표시합니다.',
@@ -443,32 +111,26 @@ tool({
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: 'PEM 인증서', rows: 12, placeholder: '-----BEGIN CERTIFICATE-----' }],
-      outputHTML: true,
-      async process(text) {
+      outputHTML: true, cancelable: true, retryable: true,
+      async process(text, _options, _action, signal) {
         if (!text.trim()) return '';
-        await loadScript(LIB.jsrsasign);
-        const x = new X509();
-        x.readCertPEM(text.trim());
-        const notBefore = x.getNotBefore(), notAfter = x.getNotAfter();
+        const x = await runPki('certificate', { pem: text.trim() }, signal);
         const rows = [
-          ['버전', 'v' + (x.getVersion())],
-          ['시리얼 번호', x.getSerialNumberHex()],
-          ['주체 (Subject)', x.getSubjectString()],
-          ['발급자 (Issuer)', x.getIssuerString()],
-          ['유효 시작', formatCertificateTime(notBefore)],
-          ['유효 만료', formatCertificateTime(notAfter)],
-          ['서명 알고리즘', x.getSignatureAlgorithmField()],
-          ['공개키 알고리즘', x.getPublicKey().type || '알 수 없음'],
+          ['버전', 'v' + x.version],
+          ['시리얼 번호', x.serial],
+          ['주체 (Subject)', x.subject],
+          ['발급자 (Issuer)', x.issuer],
+          ['유효 시작', formatCertificateTime(x.notBefore)],
+          ['유효 만료', formatCertificateTime(x.notAfter)],
+          ['서명 알고리즘', x.sigalg],
+          ['공개키 알고리즘', x.type],
         ];
-        try {
-          const san = x.getExtSubjectAltName();
-          if (san && san.array) rows.push(['주체 대체 이름 (SAN)', san.array.map((a) => Object.values(a).join(':')).join(', ')]);
-        } catch { }
-        try { rows.push(['키 사용 (Key Usage)', x.getExtKeyUsageString()]); } catch { }
+        if (x.sans.length) rows.push(['주체 대체 이름 (SAN)', x.sans.map(a => Object.values(a).join(':')).join(', ')]);
+        if (x.keyUsage) rows.push(['키 사용 (Key Usage)', x.keyUsage]);
         const box = h('div', null, kvTable(rows));
         // 만료 검사
         const now = new Date();
-        const expDate = parseCertificateTime(notAfter);
+        const expDate = x.notAfter;
         if (expDate) {
           const days = Math.round((expDate - now) / 86400000);
           box.append(h('p', { style: { fontWeight: 700, color: days < 0 ? 'var(--danger)' : days < 30 ? '#d97706' : 'var(--ok)' } },
@@ -510,19 +172,9 @@ tool({
       actions: [{ id: 'create', label: 'CSR 생성' }, { id: 'download', label: 'CSR 다운로드', primary: false }],
       autorun: false,
       outputRows: 12,
-      transferOutput: 'csr',
-      async process(values, options, action) {
+      transferOutput: 'csr', cancelable: true,
+      async process(values, options, action, signal) {
         if (!values.privateKey.trim()) throw new Error('CSR에 서명할 개인키 PEM을 입력하세요.');
-        await loadScript(LIB.jsrsasign);
-        let key;
-        try { key = KEYUTIL.getKey(values.privateKey.trim(), options.pass || undefined); }
-        catch { throw new Error('개인키를 읽지 못했습니다. PEM 형식과 패스프레이즈를 확인하세요.'); }
-        if (!key.isPrivate) throw new Error('CSR 생성에는 개인키가 필요합니다. 공개키나 인증서를 입력하지 마세요.');
-        const details = keyDetails(key);
-        if (!['RSA', 'EC'].includes(details.algorithm)) throw new Error('CSR 생성은 RSA와 EC 개인키를 지원합니다.');
-        if (details.algorithm === 'RSA' && key.n.bitLength() < 2048)
-          throw new Error('새 CSR에는 2048비트 이상의 RSA 키를 사용하세요.');
-
         const sans = parseRequestedSans(values.sans);
         const fields = [
           ['C', '국가(C)', options.country], ['ST', '시/도(ST)', options.state],
@@ -533,19 +185,12 @@ tool({
         if (country && !/^[A-Za-z]{2}$/.test(country)) throw new Error('국가(C)는 ISO 3166-1 두 글자 코드로 입력하세요.');
         if (!fields.some(([type]) => type === 'CN') && !sans.length)
           throw new Error('일반 이름(CN)이나 SAN을 하나 이상 입력하세요.');
-        const subject = fields.map(([type, value]) => `/${type}=${type === 'C' ? value.toUpperCase() : value}`).join('');
-        const sigalg = details.algorithm === 'RSA' ? 'SHA256withRSA' : 'SHA256withECDSA';
-        let csr;
-        try {
-          csr = KJUR.asn1.csr.CSRUtil.newCSRPEM({
-            subject: { str: subject }, sbjpubkey: key, sbjprvkey: key, sigalg,
-            ...(sans.length ? { extreq: [{ extname: 'subjectAltName', array: sans }] } : {}),
-          }).replace(/\r\n/g, '\n').trim();
-        } catch { throw new Error('CSR을 생성하지 못했습니다. 주체와 SAN 값을 확인하세요.'); }
+        const csr = await runPki('createCsr', { pem: values.privateKey.trim(), pass: options.pass, fields, sans }, signal);
+        if (signal.aborted) return '';
         if (action === 'download') download('wtools-request.csr', csr + '\n', 'application/pkcs10;charset=utf-8');
         return csr;
       },
-      note: '개인키와 패스프레이즈는 브라우저 안에서만 사용됩니다. 국제화 도메인은 Punycode로 입력하고, 발급 기관에 제출하기 전에 아래 파싱 검사로 요청 내용을 다시 확인하세요.',
+      note: 'RSA 2048비트 이상 또는 EC P-256·P-384·P-521 키를 지원합니다. 개인키와 패스프레이즈는 브라우저 안에서만 사용됩니다. 국제화 도메인은 Punycode로 입력하고, 발급 기관에 제출하기 전에 아래 파싱 검사로 요청 내용을 다시 확인하세요.',
     });
 
     root.append(h('h3', null, 'CSR 파싱 및 자체 서명 검사'));
@@ -553,24 +198,18 @@ tool({
       inputs: [{ id: 'csr', label: 'CSR PEM', rows: 10, placeholder: '-----BEGIN CERTIFICATE REQUEST-----' }],
       actions: [{ id: 'parse', label: 'CSR 검사' }],
       autorun: false,
-      outputHTML: true,
-      async process(text) {
+      outputHTML: true, cancelable: true,
+      async process(text, _options, _action, signal) {
         if (!text.trim()) throw new Error('CSR PEM을 입력하세요.');
-        await loadScript(LIB.jsrsasign);
-        const pem = normalizeCsrPem(text);
-        let param;
-        try { param = KJUR.asn1.csr.CSRUtil.getParam(pem, true); }
-        catch { throw new Error('PKCS#10 CSR을 읽지 못했습니다. PEM 형식을 확인하세요.'); }
-        const valid = KJUR.asn1.csr.CSRUtil.verifySignature(param);
-        const key = KEYUTIL.getKey(param.sbjpubkey);
-        const details = keyDetails(key);
-        const fingerprint = await publicKeyFingerprint(pemtohex(param.sbjpubkey));
+        const param = await runPki('parseCsr', { pem: text.trim() }, signal);
+        const { valid, key: details } = param;
+        const fingerprint = await publicKeyFingerprint(details.spki);
         const warnings = [];
-        if (details.algorithm === 'RSA' && key.n.bitLength() < 2048) warnings.push('RSA 키가 2048비트보다 작습니다.');
+        if (details.algorithm === 'RSA' && details.size < 2048) warnings.push('RSA 키가 2048비트보다 작습니다.');
         if (/sha1/i.test(param.sigalg || '')) warnings.push('SHA-1 서명 알고리즘이 사용되었습니다.');
         const box = h('div', null, kvTable([
-          ['주체 (Subject)', param.subject?.str || '(비어 있음)'],
-          ['주체 대체 이름 (SAN)', formatGeneralNames(csrSanArray(param))],
+          ['주체 (Subject)', param.subject || '(비어 있음)'],
+          ['주체 대체 이름 (SAN)', formatGeneralNames(param.sans)],
           ['공개키', `${details.algorithm} / ${details.detail}`],
           ['서명 알고리즘', param.sigalg || '알 수 없음'],
           ['공개키 SHA-256', fingerprint],
@@ -608,34 +247,23 @@ tool({
       options: [{ id: 'pass', label: '키 패스프레이즈', type: 'password', size: 170 }],
       actions: [{ id: 'compare', label: '공개키 비교' }],
       autorun: false,
-      outputHTML: true,
-      async process(values, options) {
-        const supplied = [values.key, values.csr, values.certificate].filter((value) => value.trim()).length;
+      outputHTML: true, cancelable: true,
+      async process(values, options, _action, signal) {
+        const supplied = [values.key, values.csr, values.certificate].filter(value => value.trim()).length;
         if (supplied < 2) throw new Error('비교할 키, CSR, 인증서 중 두 개 이상을 입력하세요.');
-        await loadScript(LIB.jsrsasign);
-        const records = [];
-        const issues = [];
+        const records = [], issues = [];
         if (values.key.trim()) {
-          let key;
-          try { key = KEYUTIL.getKey(values.key.trim(), options.pass || undefined); }
-          catch { throw new Error('개인키 또는 공개키를 읽지 못했습니다. PEM 형식과 패스프레이즈를 확인하세요.'); }
-          const details = keyDetails(key);
-          records.push({ label: key.isPrivate ? '개인키' : '공개키', details, spki: pemtohex(publicKeyPem(key)) });
+          const details = await runPki('key', { pem: values.key.trim(), pass: options.pass }, signal);
+          records.push({ label: details.isPrivate ? '개인키' : '공개키', details, spki: details.spki });
         }
         if (values.csr.trim()) {
-          const pem = normalizeCsrPem(values.csr);
-          let param;
-          try { param = KJUR.asn1.csr.CSRUtil.getParam(pem, true); }
-          catch { throw new Error('CSR을 읽지 못했습니다. PKCS#10 PEM 형식을 확인하세요.'); }
-          if (!KJUR.asn1.csr.CSRUtil.verifySignature(param)) issues.push('CSR 자체 서명이 유효하지 않습니다.');
-          const key = KEYUTIL.getKey(param.sbjpubkey);
-          records.push({ label: 'CSR', details: keyDetails(key), spki: pemtohex(param.sbjpubkey) });
+          const { valid, key } = await runPki('parseCsr', { pem: values.csr.trim() }, signal);
+          if (!valid) issues.push('CSR 자체 서명이 유효하지 않습니다.');
+          records.push({ label: 'CSR', details: key, spki: key.spki });
         }
         if (values.certificate.trim()) {
-          let cert;
-          try { cert = new X509(values.certificate.trim()); }
-          catch { throw new Error('X.509 인증서를 읽지 못했습니다. CERTIFICATE PEM 형식을 확인하세요.'); }
-          records.push({ label: '인증서', details: keyDetails(cert.getPublicKey()), spki: cert.getPublicKeyHex() });
+          const details = await runPki('certificateKey', { pem: values.certificate.trim() }, signal);
+          records.push({ label: '인증서', details, spki: details.spki });
         }
         for (const record of records) record.fingerprint = await publicKeyFingerprint(record.spki);
         const matches = records.every((record) => record.spki === records[0].spki);
@@ -692,199 +320,9 @@ tool({
       outputHTML: true,
       async process(values, _options, action, signal) {
         if (!values.chain.trim()) throw new Error('검증할 인증서 PEM을 입력하세요.');
-        await loadScript(LIB.jsrsasign);
-        const chainRecords = certificateBlocks(values.chain, { label: '인증서 체인', max: 20 })
-          .map((pem, index) => certificateRecord(pem, `체인 ${index + 1}`));
-        const anchorRecords = certificateBlocks(values.anchors, { label: '신뢰 앵커', max: 200, required: false })
-          .map((pem, index) => certificateRecord(pem, `신뢰 앵커 ${index + 1}`, { trusted: true }));
-        if (new Set(chainRecords.map((record) => record.hex)).size !== chainRecords.length)
-          throw new Error('같은 인증서가 두 번 이상 입력되었습니다. 체인의 중복 PEM을 제거해 주세요.');
-        const localCrls = crlBlocks(values.crls);
         const network = action === 'online';
-        const warnings = [], networkLog = [];
-
-        if (network) {
-          const attempted = new Set();
-          for (let depth = 0; depth < 8; depth++) {
-            const partial = resolveCertificatePath(chainRecords, anchorRecords, { allowUnused: true });
-            const top = partial.ordered.at(-1);
-            if (top.trusted || top.subjectCanon === top.issuerCanon) break;
-            const urls = top.aiaIssuerUrls.filter((url) => !attempted.has(url));
-            if (!urls.length) break;
-            let added = false;
-            for (const url of urls) {
-              attempted.add(url);
-              try {
-                const response = await fetchCertificateResource(url, {}, signal);
-                const issuer = derCertificateRecord(response.bytes, `AIA ${response.href}`, { fetched: true });
-                if (issuer.subjectCanon !== top.issuerCanon || !verifiesCertificate(top, issuer))
-                  throw new Error(`AIA 인증서가 ${top.subject}의 발급자와 일치하지 않습니다.`);
-                if (!chainRecords.some((record) => record.hex === issuer.hex)) chainRecords.push(issuer);
-                networkLog.push(['AIA 중간 인증서', response.href, '가져옴']);
-                added = true;
-                break;
-              } catch (error) {
-                if (signal?.aborted) throw error;
-                warnings.push(error.message);
-                networkLog.push(['AIA 중간 인증서', url, '실패']);
-              }
-            }
-            if (!added) break;
-          }
-        }
-
-        const { ordered } = resolveCertificatePath(chainRecords, anchorRecords);
-        const now = new Date(), problems = [];
-        const rows = ordered.map((record, index) => {
-          let period = '유효';
-          if (!record.notBefore || !record.notAfter) {
-            period = '기간 해석 실패';
-            problems.push(`${index + 1}번째 인증서의 유효기간을 해석하지 못했습니다.`);
-          } else if (now < record.notBefore) {
-            period = '아직 유효하지 않음';
-            problems.push(`${record.subject} 인증서는 아직 유효하지 않습니다.`);
-          } else if (now > record.notAfter) {
-            period = '만료됨';
-            problems.push(`${record.subject} 인증서가 만료되었습니다.`);
-          }
-
-          const parent = ordered[index + 1];
-          const selfIssued = record.subjectCanon === record.issuerCanon;
-          let signature;
-          if (parent) {
-            signature = verifiesCertificate(record, parent) ? '상위 서명 유효' : '상위 서명 실패';
-            if (signature.endsWith('실패')) problems.push(`${record.subject} 인증서의 서명이 유효하지 않습니다.`);
-          } else if (selfIssued) {
-            signature = verifiesCertificate(record, record) ? '자체 서명 유효' : '자체 서명 실패';
-            if (signature.endsWith('실패')) problems.push(`${record.subject} 최상위 인증서의 자체 서명이 유효하지 않습니다.`);
-          } else {
-            signature = '상위 인증서 미포함';
-            warnings.push('최상위 인증서의 발급자가 없어 제공된 입력 범위까지만 서명을 검증했습니다.');
-          }
-
-          let ca = index === 0 ? '말단 인증서' : 'CA=true';
-          if (index > 0) {
-            if (!record.basicConstraints?.cA) {
-              ca = 'CA 제약 실패';
-              problems.push(`${record.subject} 인증서에 CA=true 기본 제약이 없습니다.`);
-            } else if (record.keyUsage && !record.keyUsage.split(',').includes('keyCertSign')) {
-              ca = 'keyCertSign 없음';
-              problems.push(`${record.subject} CA 인증서에 keyCertSign 용도가 없습니다.`);
-            } else if (record.keyUsage) ca += ' · keyCertSign';
-            else ca += ' · Key Usage 없음';
-            const subordinateCas = ordered.slice(1, index)
-              .filter((candidate) => candidate.subjectCanon !== candidate.issuerCanon).length;
-            if (Number.isInteger(record.basicConstraints?.pathLen)
-              && subordinateCas > record.basicConstraints.pathLen) {
-              ca = 'pathLen 초과';
-              problems.push(`${record.subject}의 pathLen=${record.basicConstraints.pathLen} 제약을 넘었습니다.`);
-            }
-          }
-          const understoodCritical = new Set([
-            'basicConstraints', 'keyUsage', 'subjectAltName', 'authorityKeyIdentifier',
-            'subjectKeyIdentifier', 'extKeyUsage', 'nameConstraints', 'cRLDistributionPoints',
-            'authorityInfoAccess',
-          ]);
-          const unknown = record.extensions.filter((extension) => extension.critical
-            && !understoodCritical.has(extension.extname));
-          if (unknown.length)
-            problems.push(`${record.subject}에 처리할 수 없는 critical 확장이 있습니다: ${unknown.map((extension) => extension.extname || extension.oid).join(', ')}`);
-          if (/sha1/i.test(record.sigalg)) warnings.push(`${record.subject} 인증서가 SHA-1 서명을 사용합니다.`);
-          return {
-            role: index === 0 ? '서버/말단'
-              : record.trusted ? '신뢰 앵커'
-                : index === ordered.length - 1 && selfIssued ? '루트' : `중간 ${index}`,
-            record, period, signature, ca,
-          };
-        });
-
-        checkNameConstraints(ordered, problems);
-        const hostname = checkCertificateHostname(ordered[0], values.hostname);
-        if (hostname) {
-          if (!hostname.valid)
-            problems.push(`호스트 ${hostname.host}이(가) 인증서 이름과 일치하지 않습니다 (${hostname.candidates.join(', ') || '이름 없음'}).`);
-          if (hostname.legacyCn)
-            warnings.push('SAN이 없어 레거시 Common Name으로 호스트 이름을 비교했습니다. 새 인증서는 SAN을 사용해야 합니다.');
-          const eku = ordered[0].extKeyUsage?.array;
-          if (eku?.length && !eku.includes('serverAuth') && !eku.includes('anyExtendedKeyUsage') && !eku.includes('2.5.29.37.0'))
-            problems.push('말단 인증서의 Extended Key Usage에 serverAuth가 없습니다.');
-        }
-
-        const trusted = !!ordered.at(-1).trusted;
-        if (anchorRecords.length && !trusted)
-          problems.push('인증서 체인이 제공한 신뢰 앵커까지 연결되지 않습니다.');
-        else if (!anchorRecords.length)
-          warnings.push('신뢰 앵커를 제공하지 않아 공인 또는 사설 루트 신뢰 여부는 판정하지 않았습니다.');
-
-        const revocationRows = [];
-        let onlineRevocationComplete = true;
-        const usedLocalCrls = new Set();
-        for (let index = 0; index < ordered.length - 1; index++) {
-          const child = ordered[index], parent = ordered[index + 1];
-          const statuses = [];
-          for (const crlRecord of localCrls) {
-            const result = checkCrlForCertificate(crlRecord, child, parent);
-            if (!result) continue;
-            usedLocalCrls.add(crlRecord);
-            statuses.push(`로컬 CRL: ${result.status}`);
-            if (result.problem) problems.push(result.problem);
-          }
-
-          if (network) {
-            let onlineConfirmed = false, attemptedOnline = false;
-            for (const url of child.ocspUrls) {
-              attemptedOnline = true;
-              try {
-                const requestHex = KJUR.asn1.ocsp.OCSPUtil.getRequestHex(parent.pem, child.pem, 'sha1');
-                const response = await fetchCertificateResource(url, {
-                  method: 'POST', headers: { 'Content-Type': 'application/ocsp-request', Accept: 'application/ocsp-response' },
-                  body: hexToBytes(requestHex),
-                }, signal);
-                const status = await parseAndVerifyOcsp(response.bytes, child, parent);
-                networkLog.push(['OCSP', response.href, status]);
-                statuses.push(`OCSP: ${status === 'good' ? '폐기되지 않음' : status === 'revoked' ? '폐기됨' : '알 수 없음'}`);
-                if (status === 'revoked') {
-                  problems.push(`${child.subject} 인증서가 OCSP에서 폐기된 것으로 응답되었습니다.`);
-                  onlineConfirmed = true;
-                } else if (status === 'good') onlineConfirmed = true;
-                else warnings.push(`${child.subject}의 OCSP 상태를 확인할 수 없습니다.`);
-                break;
-              } catch (error) {
-                if (signal?.aborted) throw error;
-                warnings.push(`OCSP: ${error.message}`);
-                networkLog.push(['OCSP', url, '실패']);
-              }
-            }
-            for (const url of child.crlUrls) {
-              attemptedOnline = true;
-              try {
-                const response = await fetchCertificateResource(url, {}, signal);
-                const crlRecord = derCrlRecord(response.bytes, `온라인 CRL ${response.href}`);
-                const result = checkCrlForCertificate(crlRecord, child, parent);
-                if (!result) throw new Error('CRL 발급자가 인증서의 상위 CA와 일치하지 않습니다.');
-                networkLog.push(['CRL', response.href, result.status]);
-                statuses.push(`온라인 CRL: ${result.status}`);
-                if (result.problem) problems.push(result.problem);
-                if (result.good || result.status === '폐기됨') onlineConfirmed = true;
-                break;
-              } catch (error) {
-                if (signal?.aborted) throw error;
-                warnings.push(`CRL: ${error.message}`);
-                networkLog.push(['CRL', url, '실패']);
-              }
-            }
-            if (!attemptedOnline) statuses.push('온라인 폐기 주소 없음');
-            else if (!onlineConfirmed && !statuses.some((status) => status.includes('폐기됨')))
-              statuses.push('온라인 폐기 상태 미확인');
-            if (!onlineConfirmed) onlineRevocationComplete = false;
-          }
-          revocationRows.push([child.subject, statuses.join(' · ') || '검사 자료 없음']);
-        }
-        for (const crlRecord of localCrls) if (!usedLocalCrls.has(crlRecord))
-          warnings.push(`${crlRecord.label}의 발급자가 입력 체인과 일치하지 않아 사용하지 않았습니다.`);
-
-        const endpoints = certificateNetworkEndpoints(ordered);
-        const uniqueProblems = [...new Set(problems)], uniqueWarnings = [...new Set(warnings)];
+        const { ordered, rows, hostname, trusted, uniqueProblems, uniqueWarnings, onlineRevocationComplete,
+          revocationRows, endpoints, networkLog } = await runPki('chain', values, signal, network ? fetchCertificateResource : null);
         const valid = !uniqueProblems.length;
         return h('div', null,
           h('p', { style: { fontWeight: 700, color: valid ? 'var(--ok)' : 'var(--danger)' } },
@@ -901,15 +339,15 @@ tool({
           uniqueWarnings.length ? h('ul', { class: 'note' }, uniqueWarnings.map((warning) => h('li', null, warning))) : null,
           h('div', { class: 'btn-row' }, h('button', {
             class: 'btn small', type: 'button',
-            onclick: () => download('certificate-chain.pem', ordered.map((record) => record.pem).join('\n') + '\n', 'application/x-pem-file;charset=utf-8'),
+            onclick: () => download('certificate-chain.pem', ordered.join('\n') + '\n', 'application/x-pem-file;charset=utf-8'),
           }, '정렬된 체인 다운로드')),
           h('table', { class: 'grid' },
             h('thead', null, h('tr', null,
               ['순서', '역할', '주체', '발급자', '유효기간', '서명', 'CA 제약'].map((label) => h('th', { scope: 'col' }, label)))),
             h('tbody', null, rows.map((row, index) => h('tr', null,
               h('td', { 'data-label': '순서' }, String(index + 1)), h('td', { 'data-label': '역할' }, row.role),
-              h('td', { class: 'mono', 'data-label': '주체' }, row.record.subject),
-              h('td', { class: 'mono', 'data-label': '발급자' }, row.record.issuer),
+              h('td', { class: 'mono', 'data-label': '주체' }, row.subject),
+              h('td', { class: 'mono', 'data-label': '발급자' }, row.issuer),
               h('td', { 'data-label': '유효기간' }, row.period),
               h('td', { 'data-label': '서명' }, row.signature), h('td', { 'data-label': 'CA 제약' }, row.ca))))),
           revocationRows.length ? h('div', null, h('h4', null, '폐기 상태'), kvTable(revocationRows)) : null,
@@ -935,14 +373,10 @@ tool({
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: 'ASN.1 DER (Hex)', rows: 8, placeholder: '3082... 또는 PEM' }],
-      outputRows: 16,
-      async process(text) {
-        if (!text.trim()) return '';
-        await loadScript(LIB.jsrsasign);
-        let hex = text.trim();
-        if (hex.includes('-----BEGIN')) hex = pemtohex(hex);
-        else hex = hex.replace(/[\s:]/g, '');
-        return ASN1HEX.dump(hex);
+      outputRows: 16, cancelable: true, retryable: true,
+      note: 'DER 최대 4 MiB, 중첩 깊이 32단계, 출력 최대 50,000행을 지원합니다.',
+      async process(text, _options, _action, signal) {
+        return text.trim() ? runPki('dump', { text }, signal) : '';
       },
     });
   },
@@ -969,13 +403,10 @@ tool({
         id: ({ actionId }) => actionId === 'toPem' ? 'pem' : 'hex',
         when: ({ result }) => !!String(result).trim(),
       },
-      async process(text, o, action) {
-        await loadScript(LIB.jsrsasign);
-        if (action === 'toPem') {
-          const hex = text.trim().replace(/[\s:]/g, '');
-          return hextopem(hex, o.label);
-        }
-        return pemtohex(text.trim());
+      cancelable: true,
+      async process(text, o, action, signal) {
+        if (!text.trim()) return '';
+        return runPki(action, { text, label: o.label.trim() }, signal);
       },
     });
   },
@@ -1195,23 +626,18 @@ tool({
     makeIO(root, {
       inputs: [{ id: 'input', label: 'PEM 개인키', rows: 12, placeholder: '-----BEGIN PRIVATE KEY-----' }],
       options: [{ id: 'pass', label: '패스프레이즈(암호화된 키)', type: 'password', size: 160 }],
-      outputHTML: true,
-      async process(text, o) {
+      note: '키는 최대 64 KiB입니다. PKCS#8, RSA PKCS#1, EC SEC1과 PBES2·PBKDF2 또는 기존 OpenSSL 방식으로 암호화한 키를 지원합니다.',
+      outputHTML: true, cancelable: true, retryable: true,
+      async process(text, o, _action, signal) {
         if (!text.trim()) return '';
-        await loadScript(LIB.jsrsasign);
-        const key = o.pass ? KEYUTIL.getKey(text.trim(), o.pass) : KEYUTIL.getKey(text.trim());
-        const rows = [['키 타입', key.type]];
-        if (key.type === 'RSA') {
-          const bits = key.n.bitLength();
-          rows.push(['키 크기', bits + ' bit']);
-          rows.push(['공개 지수 (e)', key.e]);
-          rows.push(['모듈러스 (n)', key.n.toString(16).slice(0, 64) + '...']);
-          rows.push(['공개키 PEM', publicKeyPem(key)]);
-        } else if (key.type === 'EC') {
-          rows.push(['곡선', key.curveName || '알 수 없음']);
-          rows.push(['공개키 (hex)', (key.pubKeyHex || '').slice(0, 66) + '...']);
-          rows.push(['공개키 PEM', publicKeyPem(key)]);
+        const key = await runPki('key', { pem: text.trim(), pass: o.pass }, signal);
+        const rows = [['키 타입', key.algorithm]];
+        if (key.algorithm === 'RSA') {
+          rows.push(['키 크기', key.detail], ['공개 지수 (e)', key.exponent], ['모듈러스 (n)', key.preview]);
+        } else if (key.algorithm === 'EC') {
+          rows.push(['곡선', key.detail], ['공개키 (hex)', key.preview]);
         }
+        rows.push(['공개키 PEM', key.publicPem]);
         return kvTable(rows);
       },
     });

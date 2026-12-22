@@ -130,7 +130,13 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 Julian Seward, jseward@acm.org
 bzip2/libbzip2 version 1.0.8 of 13 July 2019
 
-## 로컬 고정 ESM/WASM
+## 해시 알고리즘의 고정 상수
+
+자체 구현에 쓰인 BLAKE2 초기값과 순열은 [RFC 7693](https://www.rfc-editor.org/rfc/rfc7693),
+BLAKE3 순열은 [BLAKE3 명세](https://github.com/BLAKE3-team/BLAKE3-specs),
+XXH3의 192바이트 기본 상수는 [xxHash 명세](https://github.com/Cyan4973/xxHash/blob/dev/doc/xxhash_spec.md)에 정의되어 있습니다.
+
+## 로컬 고정 ESM
 
 동적 모듈과 하위 자산은 공급망 무결성을 위해 SHA-384로 고정한 검토본을
 `assets/vendor/`에 포함합니다. 정확한 원본 URL, 파일별 해시와 사용처는

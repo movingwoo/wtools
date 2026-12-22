@@ -9,6 +9,7 @@ test.use({ allowServiceWorker: true });
 
 const EXTERNAL_URL = 'https://cdn.jsdelivr.net/npm/tweetnacl@1.0.3/nacl-fast.min.js';
 const REMOVED_BCRYPT_URL = 'https://cdn.jsdelivr.net/npm/bcryptjs@2.4.3/dist/bcrypt.min.js';
+const REMOVED_HASH_URL = 'https://cdn.jsdelivr.net/npm/hash-wasm@4.12.0/dist/index.umd.js';
 const REMOVED_FFLATE_URL = 'https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js';
 const REMOVED_FFLATE_083_URL = 'https://cdn.jsdelivr.net/npm/fflate@0.8.3/umd/index.js';
 const REMOVED_PAKO_URL = 'https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js';
@@ -248,7 +249,7 @@ test('설치 시 검증된 자산만 캐시하고 이전 버전 캐시를 삭제
     const jsonPathEngine = await runtime.match(jsonPathEnginePath);
     const jmesPathEngine = await runtime.match(jmesPathEnginePath);
     const jsonSchemaEngine = await runtime.match(jsonSchemaEnginePath);
-    const external = await caches.open('wtools-external-v20');
+    const external = await caches.open('wtools-external-v21');
     return {
       keys,
       deflateEngineCached: !!deflateEngine,
@@ -767,4 +768,59 @@ test('bcryptjs 캐시를 폐기하고 최초 오프라인 실패 후 재시도�
   await io.getByLabel('검증할 해시').fill(pbkdf2);
   await io.getByRole('button', { name: '검증', exact: true }).click();
   await expect(output).toHaveValue('✔ 비밀번호가 일치합니다.');
+});
+
+test('hash-wasm 캐시를 폐기하고 BLAKE·xxHash와 Argon2를 각각 재시도한 뒤 오프라인에서 실행한다', async ({ page, context }) => {
+  const external = [];
+  page.on('request', req => { if (new URL(req.url()).hostname === 'cdn.jsdelivr.net') external.push(req.url()); });
+  await page.goto('/404.html');
+  await page.evaluate(async url => {
+    await (await caches.open('wtools-external-v20')).put(url, new Response('obsolete'));
+  }, REMOVED_HASH_URL);
+  await page.goto('/');
+  await waitForControl(page);
+  expect(await page.evaluate(async url => ({
+    registered: 'hashWasm' in globalThis.WTOOLS_DEPENDENCIES.cdn,
+    stale: !!await caches.match(url), oldCache: await caches.has('wtools-external-v20'),
+    loaded: !!await caches.match('/js/lib/crypto/blake2.js'),
+  }), REMOVED_HASH_URL)).toEqual({ registered: false, stale: false, oldCache: false, loaded: false });
+
+  // Cache the category UI without touching the new Worker.
+  await page.goto('/#/tool/hash-analyze');
+  await expect(page.locator('#content .io')).toBeVisible();
+  const io = page.locator('#content .io');
+  await context.setOffline(true);
+  await page.goto('/#/tool/hash-modern');
+  await expect(io.locator('.out-html .error')).toContainText('암호 Worker를 불러오지 못했습니다');
+  await context.setOffline(false);
+  await io.getByRole('button', { name: '다시 시도' }).click();
+  await expect(io.locator('.out-html')).toContainText('531df2844447dd5077db03842cd75395');
+  await context.setOffline(true);
+  await page.reload();
+  await expect(io.locator('.out-html')).toContainText('288a86a79f20a3d6dccdca7713beaed178798296bdfa7913fa2a62d9727bf8f8');
+
+  await context.setOffline(false);
+  await page.goto('/#/tool/password-hash');
+  const generate = io.getByRole('button', { name: '해시 생성' });
+  const output = io.locator('textarea.out');
+  await io.getByLabel('알고리즘').selectOption('bcrypt');
+  await io.getByLabel('bcrypt Cost').fill('4');
+  await generate.click();
+  await expect(output).toHaveValue(/^\$2a\$04\$/);
+  expect(await page.evaluate(() => caches.match('/js/lib/crypto/argon2.js').then(Boolean))).toBe(false);
+  await context.setOffline(true);
+  await io.getByLabel('알고리즘').selectOption('argon2id');
+  await io.getByLabel('Argon2 메모리(MiB)').fill('1');
+  await generate.click();
+  await expect(output).toHaveValue(/^⚠ 암호 구현을 불러오지 못했습니다/);
+  await context.setOffline(false);
+  await io.getByRole('button', { name: '다시 시도' }).click();
+  await expect(output).toHaveValue(/^\$argon2id\$v=19\$m=1024,t=3,p=1\$/);
+  const hash = await output.inputValue();
+  await context.setOffline(true);
+  await page.reload();
+  await io.getByLabel('검증할 해시').fill(hash);
+  await io.getByRole('button', { name: '검증', exact: true }).click();
+  await expect(output).toHaveValue('✔ 비밀번호가 일치합니다.');
+  expect(external).toEqual([]);
 });

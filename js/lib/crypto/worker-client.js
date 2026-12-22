@@ -26,7 +26,8 @@ export function runCrypto(action, payload, signal, onProgress) {
   }
   if (typeof Worker === 'undefined') return Promise.reject(new Error('이 브라우저는 암호 작업에 필요한 Web Worker를 지원하지 않습니다.'));
   return new Promise((resolve, reject) => {
-    const file = ['bcrypt', 'pbkdf2'].includes(action) ? 'password-hash.js' : 'crypto.js';
+    const file = action === 'hash-modern' ? 'modern-hash.js'
+      : ['argon2', 'bcrypt', 'pbkdf2'].includes(action) ? 'password-hash.js' : 'crypto.js';
     const worker = new Worker(new URL('../../workers/' + file, import.meta.url), { type: 'module' });
     const finish = (error, result) => {
       worker.terminate(); signal?.removeEventListener('abort', abort);

@@ -19,10 +19,9 @@ test('구형 기준 엔진에서 홈과 지연 로드 도구가 동작한다', a
     worker: typeof Worker === 'function',
     canvas: !!document.createElement('canvas').getContext('2d'),
     imageBitmap: typeof createImageBitmap === 'function',
-    wasm: typeof WebAssembly === 'object',
   }));
   expect(features, `${browserName} 핵심 API`).toEqual({
-    webcrypto: true, worker: true, canvas: true, imageBitmap: true, wasm: true,
+    webcrypto: true, worker: true, canvas: true, imageBitmap: true,
   });
 });
 
@@ -163,4 +162,18 @@ test('구형 기준 엔진에서 bcrypt Worker로 해시를 생성하고 기존 
     return [hash, valid, Array.from(key)];
   });
   expect(result).toEqual([expect.stringMatching(/^\$2a\$04\$/), true, [97, 98, 99]]);
+});
+
+test('구형 기준 엔진에서 자체 BLAKE·xxHash와 Argon2 Worker를 실행한다', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    const { runCrypto } = await import('/js/lib/crypto/worker-client.js');
+    const data = new Uint8Array([0, 1, 255]), key = new TextEncoder().encode('한글🤎');
+    const rows = await runCrypto('hash-modern', { data, key: new Uint8Array() });
+    const encoded = '$argon2id$v=19$m=1024,t=2,p=2$MDEyMzQ1Njc4OWFiY2RlZg$AoEKtKxT/TenfyPX4UrZSnDnmZtGjHgNh6KE7aHJu9Q';
+    const valid = await runCrypto('argon2', { operation: 'verify', key, encoded });
+    return [rows[3][1], rows[7][1], valid, Array.from(data), new TextDecoder().decode(key)];
+  });
+  expect(result).toEqual(['70ab40eda5eeffb135a717da0e93105247eb379e241511deb3475c33843b2992',
+    'a13aef1444e657458af97d207880c972', true, [0, 1, 255], '한글🤎']);
 });

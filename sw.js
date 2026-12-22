@@ -4,11 +4,11 @@ importScripts('./js/sw-integrity.js');
 
 const CACHE_PREFIX = 'wtools-';
 // scripts/update_cache_version.py가 앱 셸 내용의 SHA-256 앞 12자리와 일치시킨다.
-const CACHE_REVISION = '1317479f99aa';
+const CACHE_REVISION = '41af9c31b948';
 const CACHE_NAME = CACHE_PREFIX + 'shell-' + CACHE_REVISION;
 const RUNTIME_CACHE_NAME = CACHE_PREFIX + 'runtime-' + CACHE_REVISION;
 const EXTERNAL_CACHE_PREFIX = CACHE_PREFIX + 'external-';
-const EXTERNAL_CACHE_NAME = EXTERNAL_CACHE_PREFIX + 'v20';
+const EXTERNAL_CACHE_NAME = EXTERNAL_CACHE_PREFIX + 'v21';
 const dependencies = self.WTOOLS_DEPENDENCIES;
 const externalIntegrity = new Map(Object.values(dependencies.cdn)
   .map(({ url, integrity }) => [url, integrity]));
@@ -148,6 +148,12 @@ const RUNTIME_ASSETS = [
   './js/lib/crypto/hash32.js',
   './js/lib/crypto/blowfish.js',
   './js/lib/crypto/bcrypt.js',
+  './js/lib/crypto/argon2.js',
+  './js/lib/crypto/blake2.js',
+  './js/lib/crypto/blake3.js',
+  './js/lib/crypto/xxh3.js',
+  './js/lib/crypto/modern.js',
+  './js/workers/modern-hash.js',
   './js/lib/crypto/pbkdf2.js',
   './js/workers/password-hash.js',
   './js/lib/crypto/aes-envelope.js',

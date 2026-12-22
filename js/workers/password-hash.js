@@ -11,19 +11,22 @@ self.onmessage = async ({ data }) => {
   try {
     const verify = operation === 'verify';
     if (!verify && operation !== 'generate') throw new Error('알 수 없는 비밀번호 해시 작업입니다.');
+    let lastUpdate = performance.now();
+    const onProgress = progress => {
+      const now = performance.now();
+      if (now - lastUpdate < 100) return;
+      lastUpdate = now;
+      self.postMessage({ progress });
+    };
     let result;
     if (data.action === 'bcrypt') {
       const { hashBcrypt, verifyBcrypt } = await import('../lib/crypto/bcrypt.js').catch(loadError);
-      let lastUpdate = performance.now();
-      const onProgress = progress => {
-        const now = performance.now();
-        if (now - lastUpdate < 100) return;
-        lastUpdate = now;
-        self.postMessage({ progress });
-      };
       result = verify
         ? verifyBcrypt(key, encoded, { allowHighCost: data.allowHighCost, onProgress })
         : hashBcrypt(key, data.cost, { onProgress });
+    } else if (data.action === 'argon2') {
+      const { hashArgon2, verifyArgon2 } = await import('../lib/crypto/argon2.js').catch(loadError);
+      result = verify ? verifyArgon2(key, encoded, onProgress) : hashArgon2(key, { ...data, onProgress });
     } else if (data.action === 'pbkdf2') {
       const { hashPbkdf2, verifyPbkdf2 } = await import('../lib/crypto/pbkdf2.js').catch(loadError);
       result = verify ? await verifyPbkdf2(key, encoded) : await hashPbkdf2(key, data.iterations);

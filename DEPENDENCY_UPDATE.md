@@ -282,7 +282,14 @@ supported formats, validation boundaries, interoperability checks and size measu
 ## First-party bcrypt replacement
 
 The password hash tool no longer loads bcryptjs 2.4.3. It reuses the local Blowfish
-implementation and its generated constants. External cache v20 drops the old script
-and keeps verified copies of hash-wasm and TweetNaCl.js, the two remaining CDN assets.
+implementation and its generated constants. External cache v20 retired the old script.
 See [the bcrypt implementation notes](js/lib/crypto/bcrypt.md) for format compatibility,
 cost limits, test evidence and size measurements.
+
+## First-party BLAKE, xxHash and Argon2
+
+The two tools that used hash-wasm 4.12.0 now load local JavaScript in module Workers.
+External cache v21 retires hash-wasm. Only TweetNaCl.js remains on the CDN, with
+OpenPGP.js distributed locally. The site no longer requires WebAssembly compilation
+in its content security policy. See the [implementation notes](js/lib/crypto/modern.md)
+for parameters, verification, first-use sizes and rollback.

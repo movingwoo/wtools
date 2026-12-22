@@ -60,7 +60,7 @@ PEM·JWK처럼 키가 포함될 수 있는 값은 매번 추가 동의를 받아
 문법은 해당 도구의 로드를 중단하므로 여전히 허용하지 않지만, 한 모듈의 장애가 홈과 다른
 도구까지 중단시키지는 않습니다.
 
-WebAssembly를 쓰는 기능(비밀번호 해시의 Argon2, BLAKE/xxHash 해시)은 Chrome 97, Firefox 102, Safari 16.4 이상이 필요하며 위 기준선이 이를 포함합니다.
+Argon2와 BLAKE·xxHash는 WebAssembly 없이 브라우저의 JavaScript Worker에서 실행됩니다.
 
 JSON Lines 파일 변환의 `디스크 직접 저장`은 File System Access API를 제공하는 브라우저에서만 표시된 경로로 스트리밍합니다. 지원하지 않는 Firefox·Safari에서는 모든 기능을 사용할 수 있지만 결과를 128 MiB 이하의 Blob으로 내려받는 호환 방식을 선택해야 합니다.
 
@@ -112,7 +112,7 @@ GitHub Actions는 모든 PR과 `main` 브랜치 푸시에서 정적 검사, Java
 Linux CI에서 실행할 수 없어 같은 버전의 Playwright WebKit을 대리 엔진으로 사용합니다.
 
 도구가 지연 로드하는 classic script/CSS는 테스트 캐시에서 공급되므로 일시적인 CDN 장애가 PR 검사를 중단시키지 않습니다.  
-동적 ESM/WASM은 SHA-384로 고정한 검토본을 저장소에서 제공하며, 실제 CDN 원본과 운영 보안 헤더는 하루에 한 번 nightly 워크플로에서 확인합니다.
+OpenPGP.js는 SHA-384로 고정한 검토본을 저장소에서 제공하며, 실제 CDN 원본과 운영 보안 헤더는 하루에 한 번 nightly 워크플로에서 확인합니다.
 테스트 의존성까지 포함한 등록부와 점검 절차는 [DEPENDENCY_UPDATE.md](DEPENDENCY_UPDATE.md)를 참고하세요.
 의존성·표준 점검은 GitHub Actions에서 `Monthly dependency and standards review` → `Run workflow`를 선택해 수동으로만 실행합니다.
 이 작업은 런타임·로컬 고정·테스트 패키지를 npm·OSV·GitHub Advisory와 함께 감사하고,
@@ -143,7 +143,7 @@ js/theme.js         초기 테마 적용 + 시스템/라이트/다크 전환
 js/tools/*.js       카테고리별 도구 구현 (모듈별로 분리)
 js/lib/**           DOM과 분리한 자체 알고리즘·포맷 구현
 js/workers/**       계산량이 큰 자체 구현의 모듈 Worker 진입점
-assets/             아이콘·이미지 및 검토·고정한 제3자 ESM/WASM
+assets/             아이콘·이미지 및 검토·고정한 OpenPGP.js 모듈
 manifest.json       PWA 매니페스트 (설치, 아이콘, 테마 색상)
 sw.js               서비스워커; 최소 shell 사전 캐시 + 사용한 도구의 runtime 캐시
 tests/              Playwright 브라우저 테스트 (CI 전용, 자체 package.json — 사이트 배포와 무관)
@@ -152,8 +152,10 @@ scripts/            의존성 없는 저장소·정적 사이트 검증 스크�
 DEVELOPMENT_GUIDE.md 구현 구조, 크기 예산, 의존성 교체 및 릴리즈 규칙
 ```
 
-브라우저가 CDN에서 불러오는 라이브러리는 hash-wasm과 TweetNaCl.js 두 개입니다. 필요한 기능을 실행할 때만 불러오고 SRI로 무결성을 확인합니다.
-비밀번호 해시 도구는 자체 bcrypt와 WebCrypto PBKDF2를 취소 가능한 Worker에서 실행합니다.
+브라우저가 CDN에서 불러오는 라이브러리는 TweetNaCl.js 하나입니다. 필요한 기능을 실행할 때만 불러오고 SRI로 무결성을 확인합니다.
+BLAKE2·BLAKE3·xxHash와 비밀번호 해시(Argon2, bcrypt, WebCrypto PBKDF2)는 취소 가능한 Worker에서 실행합니다. 각 기능을 온라인에서 한 번 실행한 뒤에는 오프라인에서도 사용할 수 있습니다.
+Argon2d·i·id는 버전 19의 PHC 형식을 사용합니다. 생성할 때 메모리 1~1024 MiB, 반복 1~20회, 병렬도 1~16을 정수로 입력합니다.
+검증할 때는 해시에 기록된 설정을 사용합니다. 메모리는 병렬도당 최소 8 KiB, 전체 최대 1024 MiB이며 반복과 병렬도 상한은 생성할 때와 같습니다.
 **bcrypt는 UTF-8 기준 앞 72바이트만 사용합니다.** 이 범위를 넘으면 경고를 표시하며, 뒤쪽만 다른 비밀번호도 일치할 수 있습니다.
 새 bcrypt 해시의 Cost는 4~15(기본 12)입니다. 기존 해시의 Cost가 16 이상이면 긴 계산을 시작하기 전에 고비용 검증을 허용해야 합니다.
 RSA 키 생성·서명, JWT 서명·검증과 인증서 도구는 WebCrypto와 자체 공개키 모듈을 사용합니다.

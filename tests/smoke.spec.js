@@ -140,6 +140,7 @@ test('CSP가 \'unsafe-eval\' 없이 적용된다', async ({ page }) => {
   const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
   expect(policy).toBeTruthy();
   expect(policy).not.toContain("'unsafe-eval'");
+  expect(policy).not.toContain("'wasm-unsafe-eval'");
 });
 
 test('모바일의 닫힌 사이드바를 건너뛰고 본문으로 이동한다', async ({ page, browserName }) => {

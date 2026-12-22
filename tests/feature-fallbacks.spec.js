@@ -44,12 +44,25 @@ test('Canvas가 없으면 QR 생성을 한국어로 안내한다', async ({ page
   await expect(ioSection(page).locator('.error').first()).toContainText('Canvas');
 });
 
-test('WebAssembly가 없으면 Argon2를 한국어로 안내한다', async ({ page }) => {
+test('WebAssembly 없이도 Argon2와 BLAKE·xxHash를 계산한다', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(globalThis, 'WebAssembly', { value: undefined, configurable: true }));
   await openTool(page, 'password-hash');
   const io = ioSection(page);
+  await io.getByLabel('Argon2 메모리(MiB)').fill('1');
   await io.getByRole('button', { name: '해시 생성' }).click();
-  await expect(io.locator('textarea.out')).toHaveValue(/WebAssembly/);
+  await expect(io.locator('textarea.out')).toHaveValue(/^\$argon2id\$v=19\$m=1024,t=3,p=1\$/);
+  await openTool(page, 'hash-modern');
+  await expect(io.locator('.out-html')).toContainText('c49aacf8080fe47f');
+});
+
+test('Worker가 없으면 비밀번호 해시와 BLAKE·xxHash를 한국어로 안내한다', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(globalThis, 'Worker', { value: undefined, configurable: true }));
+  await openTool(page, 'password-hash');
+  const io = ioSection(page);
+  await io.getByRole('button', { name: '해시 생성' }).click();
+  await expect(io.locator('textarea.out')).toHaveValue(/Web Worker를 지원하지 않습니다/);
+  await openTool(page, 'hash-modern');
+  await expect(io.locator('.error').first()).toContainText('Web Worker를 지원하지 않습니다');
 });
 
 test('클립보드 API가 없으면 복사 실패 이유를 한국어로 제공한다', async ({ page }) => {

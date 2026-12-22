@@ -39,7 +39,7 @@ and the [OpenBSD format](https://man.openbsd.org/crypt.3#Blowfish_crypt).
 for each bcrypt or PBKDF2 request. The Worker imports only the selected engine.
 The existing [WebCrypto PBKDF2](pbkdf2.js) format remains `$pbkdf2-sha256$`
 with unpadded Base64url for the salt and result. It now uses the shared
-64 KiB key bound. Argon2 still loads hash-wasm on demand.
+64 KiB key bound. [Argon2](modern.md) now shares the password Worker.
 
 The caller retains its buffers. Structured cloning gives the Worker its own
 key bytes. The UI and Worker clear temporary key buffers after use. bcrypt

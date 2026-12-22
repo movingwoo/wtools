@@ -84,7 +84,7 @@ python3 -m http.server 8000
 
 ## 검사
 
-다음 명령은 외부 패키지 없이 도구 ID와 카테고리, 로컬 모듈 가져오기, 제3자 자산 SHA-384, 정적 자산 및 서비스 워커 앱 셸을 검사합니다.
+다음 명령은 외부 패키지 없이 도구 ID와 카테고리, 로컬 모듈 가져오기, 테스트 의존성 버전·무결성, 정적 자산 및 서비스 워커 앱 셸을 검사합니다.
 
 ```bash
 python3 scripts/validate_static.py
@@ -111,11 +111,11 @@ GitHub Actions는 모든 PR과 `main` 브랜치 푸시에서 정적 검사, Java
 최소 버전 이후 전역 API와 `Intl.Segmenter` 무가드 사용을 정적으로 차단합니다. 실제 Safari는
 Linux CI에서 실행할 수 없어 같은 버전의 Playwright WebKit을 대리 엔진으로 사용합니다.
 
-도구가 지연 로드하는 classic script/CSS는 테스트 캐시에서 공급되므로 일시적인 CDN 장애가 PR 검사를 중단시키지 않습니다.  
-OpenPGP.js는 SHA-384로 고정한 검토본을 저장소에서 제공하며, 실제 CDN 원본과 운영 보안 헤더는 하루에 한 번 nightly 워크플로에서 확인합니다.
-테스트 의존성까지 포함한 등록부와 점검 절차는 [DEPENDENCY_UPDATE.md](DEPENDENCY_UPDATE.md)를 참고하세요.
+도구는 외부 런타임 라이브러리 없이 브라우저 API와 자체 모듈로 실행됩니다.
+브라우저 테스트에서는 외부 요청을 모의 응답으로 처리하고 매일 야간 검사에서 운영 보안 헤더를 확인합니다.
+테스트 의존성 등록부와 점검 절차는 [DEPENDENCY_UPDATE.md](DEPENDENCY_UPDATE.md)를 참고하세요.
 의존성·표준 점검은 GitHub Actions에서 `Monthly dependency and standards review` → `Run workflow`를 선택해 수동으로만 실행합니다.
-이 작업은 런타임·로컬 고정·테스트 패키지를 npm·OSV·GitHub Advisory와 함께 감사하고,
+이 작업은 테스트 패키지를 npm·OSV·GitHub Advisory와 함께 감사하고,
 WHATWG 압축 표준·관련 WPT·RFC 1950/1951/1952/7932/9841 본문과 정오표·PKWARE ZIP APPNOTE·LZMA 규격을 최신 검토본과 대조하며,
 Zstandard RFC 8878/9659 본문·정오표·후속 RFC 관계, LZ4 프레임/블록 명세,
 Bzip2 매뉴얼과 구형 랜덤화 표 원본도 확인합니다. Zstandard·LZ4의 릴리즈·변경 이력·보안 공지와
@@ -136,14 +136,14 @@ PR마다 로컬 데이터 해시를 검사하고, Worker는 사전 다운로드�
 index.html          진입점 (사이드바 + 콘텐츠 영역)
 css/style.css       스타일 (시스템 연동 + 수동 라이트/다크)
 js/core.js          도구 등록 프레임워크 + 공통 UI 빌더 + 유틸
-js/dependencies.js  제3자 코드 URL·SHA-384·라이선스·사용처 등록부
+js/dependencies.js  테스트 패키지 버전·SHA-512·라이선스 등록부
 js/main.js          해시 기반 라우터 / 사이드바 / 홈 화면
 js/tool-manifest.js 검색·홈용 도구 메타데이터와 지연 로드 모듈 매핑(자동 생성)
 js/theme.js         초기 테마 적용 + 시스템/라이트/다크 전환
 js/tools/*.js       카테고리별 도구 구현 (모듈별로 분리)
 js/lib/**           DOM과 분리한 자체 알고리즘·포맷 구현
 js/workers/**       계산량이 큰 자체 구현의 모듈 Worker 진입점
-assets/             아이콘·이미지 및 검토·고정한 OpenPGP.js 모듈
+assets/             아이콘·이미지·글꼴·표준 데이터와 단어 목록
 manifest.json       PWA 매니페스트 (설치, 아이콘, 테마 색상)
 sw.js               서비스워커; 최소 shell 사전 캐시 + 사용한 도구의 runtime 캐시
 tests/              Playwright 브라우저 테스트 (CI 전용, 자체 package.json — 사이트 배포와 무관)
@@ -152,7 +152,18 @@ scripts/            의존성 없는 저장소·정적 사이트 검증 스크�
 DEVELOPMENT_GUIDE.md 구현 구조, 크기 예산, 의존성 교체 및 릴리즈 규칙
 ```
 
-브라우저가 CDN에서 불러오는 라이브러리는 TweetNaCl.js 하나입니다. 필요한 기능을 실행할 때만 불러오고 SRI로 무결성을 확인합니다.
+### 암호 도구의 지원 범위
+
+Ed25519 키 생성·서명·검증과 공개키 복원은 WebCrypto를 우선 사용합니다. 브라우저에서 지원하지 않는 연산은 자체 구현으로 처리합니다.
+Ed25519 서명은 64바이트 raw 형식입니다. JWK로 변환할 때 개인키에서 공개키 `x`와 RFC 7638 지문을 복원합니다.
+
+PGP 키 생성과 메시지 암복호화는 기존 도구와 호환되는 OpenPGP v4 ASCII Armor 형식을 사용합니다.
+Curve25519 또는 RSA 4096 키를 생성합니다. **패스프레이즈를 비우면 개인키가 암호화되지 않습니다.**
+기존 Curve25519·RSA(2048~8192비트) 키와 무결성 검사가 있는 AES 메시지를 처리합니다.
+평문은 줄바꿈을 CRLF로 변환한 뒤 UTF-8 기준 최대 16 MiB입니다. 암호문은 최대 33,554,432자, 키는 최대 1,048,576자, 패스프레이즈는 UTF-8 기준 최대 64 KiB입니다.
+PGP 메시지 서명·발신자 검증은 제공하지 않습니다. 복호화에 성공해도 발신자의 신원은 확인되지 않습니다.
+자체 구현은 독립 보안 감사를 받지 않았습니다. 민감한 실사용 키는 별도로 검증된 전용 도구에서 관리하세요.
+
 BLAKE2·BLAKE3·xxHash와 비밀번호 해시(Argon2, bcrypt, WebCrypto PBKDF2)는 취소 가능한 Worker에서 실행합니다. 각 기능을 온라인에서 한 번 실행한 뒤에는 오프라인에서도 사용할 수 있습니다.
 Argon2d·i·id는 버전 19의 PHC 형식을 사용합니다. 생성할 때 메모리 1~1024 MiB, 반복 1~20회, 병렬도 1~16을 정수로 입력합니다.
 검증할 때는 해시에 기록된 설정을 사용합니다. 메모리는 병렬도당 최소 8 KiB, 전체 최대 1024 MiB이며 반복과 병렬도 상한은 생성할 때와 같습니다.
@@ -163,7 +174,9 @@ WebCrypto 작업은 HTTPS 또는 localhost에서 실행하세요. CSR 생성은 
 인증서 체인 검증은 로컬에서 실행하며, 온라인 검사를 직접 선택한 경우에만 AIA·OCSP·CRL 주소로 요청합니다.
 신뢰 여부는 직접 입력한 앵커를 기준으로 판단합니다. 운영체제나 브라우저의 인증서 신뢰 정책과 결과가 다를 수 있습니다.
 
-OpenPGP의 동적 ESM은 하위 import까지 검토한 로컬 사본을 사용합니다. 초기 화면에서는 외부 JavaScript를 불러오지 않습니다. CryptoJS를 제거해 MD/SHA·HMAC·AES·DES/3DES·Blowfish를 WebCrypto와 자체 구현으로 처리하며, Brotli·Zstandard·Bzip2·LZ4·LZMA·gzip·zlib·raw DEFLATE와 YAML·TOML·JSONPath·JMESPath·JSON Schema는 자체 엔진을 필요한 순간에 불러옵니다.
+### 기타 계산 모듈
+
+MD/SHA·HMAC·AES·DES/3DES·Blowfish를 WebCrypto와 자체 구현으로 처리하며, Brotli·Zstandard·Bzip2·LZ4·LZMA·gzip·zlib·raw DEFLATE와 YAML·TOML·JSONPath·JMESPath·JSON Schema는 자체 엔진을 필요한 순간에 불러옵니다.
 해시 텍스트·암호 평문은 최대 16 MiB, 키·비밀번호는 최대 64 KiB이며 큰 계산은 취소 가능한
 Worker에서 실행합니다. 파일 해시는 같은 자체 구현으로 2 MiB씩 읽습니다. DES/3DES/Blowfish의
 비밀번호 Hex 출력도 salt를 포함하며, 이전 버전에서 salt 없이 만든 Hex는 복원할 수 없습니다.

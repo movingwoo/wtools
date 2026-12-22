@@ -1,29 +1,15 @@
 // 서비스 워커 무결성·오프라인 캐시 전용 테스트. 일반 spec과 달리 등록을 허용한다.
 import { readFileSync } from 'node:fs';
 import { test as base, expect } from '@playwright/test';
-import { cdnCache } from './cdn-cache.js';
+import { serviceWorkerFixture } from './service-worker-fixture.js';
 import { brotliDictionaryStream } from './fixtures.js';
 
-const test = base.extend({ ...cdnCache });
+const test = base.extend({ ...serviceWorkerFixture });
 test.use({ allowServiceWorker: true });
 
-const EXTERNAL_URL = 'https://cdn.jsdelivr.net/npm/tweetnacl@1.0.3/nacl-fast.min.js';
+const REMOVED_NACL_URL = 'https://cdn.jsdelivr.net/npm/tweetnacl@1.0.3/nacl-fast.min.js';
 const REMOVED_BCRYPT_URL = 'https://cdn.jsdelivr.net/npm/bcryptjs@2.4.3/dist/bcrypt.min.js';
 const REMOVED_HASH_URL = 'https://cdn.jsdelivr.net/npm/hash-wasm@4.12.0/dist/index.umd.js';
-const REMOVED_FFLATE_URL = 'https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js';
-const REMOVED_FFLATE_083_URL = 'https://cdn.jsdelivr.net/npm/fflate@0.8.3/umd/index.js';
-const REMOVED_PAKO_URL = 'https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js';
-const REMOVED_YAML_URL = 'https://cdn.jsdelivr.net/npm/js-yaml@4.3.1/dist/js-yaml.min.js';
-const REMOVED_MARKED_URL = 'https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js';
-const REMOVED_HIGHLIGHT_URL = 'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js';
-const REMOVED_HIGHLIGHT_CSS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark-dimmed.min.css';
-const REMOVED_BEAUTIFY_JS_URL = 'https://cdn.jsdelivr.net/npm/js-beautify@1.15.1/js/lib/beautify.min.js';
-const REMOVED_BEAUTIFY_CSS_URL = 'https://cdn.jsdelivr.net/npm/js-beautify@1.15.1/js/lib/beautify-css.min.js';
-const REMOVED_BEAUTIFY_HTML_URL = 'https://cdn.jsdelivr.net/npm/js-beautify@1.15.1/js/lib/beautify-html.min.js';
-const REMOVED_SQL_FORMATTER_URL = 'https://cdn.jsdelivr.net/npm/sql-formatter@15.3.2/dist/sql-formatter.min.js';
-const REMOVED_JSONPATH_URL = 'https://unpkg.com/jsonpath-plus@10.3.0/dist/index-browser-umd.min.cjs';
-const REMOVED_JMESPATH_URL = 'https://cdn.jsdelivr.net/npm/jmespath@0.16.0/jmespath.min.js';
-const REMOVED_Z_SCHEMA_URL = 'https://cdn.jsdelivr.net/npm/z-schema@12.4.0/umd/ZSchema.min.js';
 const DEFLATE_ENGINE_PATH = '/js/lib/archive/deflate.js';
 const ZIP_ENGINE_PATH = '/js/lib/archive/zip.js';
 const ZIP_WORKER_PATH = '/js/workers/zip.js';
@@ -103,7 +89,7 @@ test.describe('Brotli 오프라인 사전 무결성', () => {
   test('변조된 사전 캐시를 거부하고 온라인 재시도로 복구한다', async ({ page, context }) => {
     await page.goto('/#/tool/brotli');
     await waitForControl(page);
-  await warmRuntimeAssets(page);
+    await warmRuntimeAssets(page);
     await page.evaluate(async () => {
       const name = (await caches.keys()).find((key) => key.startsWith('wtools-runtime-'));
       const cache = await caches.open(name);
@@ -161,80 +147,16 @@ test('LZMA CDN 캐시를 제거하고 자체 Worker 코덱이 오프라인에서
 
 test('설치 시 검증된 자산만 캐시하고 이전 버전 캐시를 삭제한다', async ({ page, context }) => {
   await page.goto('/404.html');
-  await page.evaluate(async ({
-    externalUrl, removedFflateUrl, removedPakoUrl, removedYamlUrl, removedJsonPathUrl,
-    removedJmesPathUrl, removedZSchemaUrl, removedFflate083Url,
-  }) => {
+  await page.evaluate(async url => {
     await caches.open('wtools-shell-v0');
-    await caches.open('wtools-external-v0');
-    const response = await fetch(externalUrl);
-    const oldCache = await caches.open('wtools-external-v2');
-    await oldCache.put(externalUrl, response.clone());
-    await caches.open('wtools-external-v3');
-    const olderCache = await caches.open('wtools-external-v4');
-    await olderCache.put(externalUrl, response.clone());
-    const previousCache = await caches.open('wtools-external-v5');
-    await previousCache.put(externalUrl, response.clone());
-    await previousCache.put('https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js',
-      new Response('stale marked response', { status: 200 }));
-    const latestCache = await caches.open('wtools-external-v6');
-    await latestCache.put(externalUrl, response.clone());
-    await latestCache.put('https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js',
-      new Response('stale highlight response', { status: 200 }));
-    await latestCache.put('https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark-dimmed.min.css',
-      new Response('stale highlight theme', { status: 200 }));
-    const formatterCache = await caches.open('wtools-external-v7');
-    await formatterCache.put(externalUrl, response.clone());
-    await formatterCache.put('https://cdn.jsdelivr.net/npm/js-beautify@1.15.1/js/lib/beautify.min.js',
-      new Response('stale JavaScript beautifier', { status: 200 }));
-    await formatterCache.put('https://cdn.jsdelivr.net/npm/js-beautify@1.15.1/js/lib/beautify-css.min.js',
-      new Response('stale CSS beautifier', { status: 200 }));
-    await formatterCache.put('https://cdn.jsdelivr.net/npm/js-beautify@1.15.1/js/lib/beautify-html.min.js',
-      new Response('stale HTML beautifier', { status: 200 }));
-    const sqlFormatterCache = await caches.open('wtools-external-v8');
-    await sqlFormatterCache.put(externalUrl, response.clone());
-    await sqlFormatterCache.put('https://cdn.jsdelivr.net/npm/sql-formatter@15.3.2/dist/sql-formatter.min.js',
-      new Response('stale SQL formatter', { status: 200 }));
-    const yamlCache = await caches.open('wtools-external-v9');
-    await yamlCache.put(externalUrl, response.clone());
-    await yamlCache.put(removedYamlUrl, new Response('stale YAML parser', { status: 200 }));
-    const jsonPathCache = await caches.open('wtools-external-v10');
-    await jsonPathCache.put(externalUrl, response.clone());
-    await jsonPathCache.put(removedJsonPathUrl, new Response('stale JSONPath parser', { status: 200 }));
-    const jmesPathCache = await caches.open('wtools-external-v11');
-    await jmesPathCache.put(externalUrl, response.clone());
-    await jmesPathCache.put(removedJmesPathUrl, new Response('stale JMESPath parser', { status: 200 }));
-    const jsonSchemaCache = await caches.open('wtools-external-v12');
-    await jsonSchemaCache.put(externalUrl, response.clone());
-    await jsonSchemaCache.put(removedZSchemaUrl, new Response('stale JSON Schema validator', { status: 200 }));
-    const deflateCache = await caches.open('wtools-external-v13');
-    await deflateCache.put(externalUrl, response.clone());
-    await deflateCache.put(removedPakoUrl, new Response('stale pako response', { status: 200 }));
-    const vulnerableFflateCache = await caches.open('wtools-external-v14');
-    await vulnerableFflateCache.put(removedFflateUrl,
-      new Response('stale vulnerable fflate response', { status: 200 }));
-    const removedFflateCache = await caches.open('wtools-external-v15');
-    await removedFflateCache.put(removedFflate083Url,
-      new Response('stale removed fflate response', { status: 200 }));
-  }, {
-    externalUrl: EXTERNAL_URL,
-    removedFflateUrl: REMOVED_FFLATE_URL,
-    removedPakoUrl: REMOVED_PAKO_URL,
-    removedYamlUrl: REMOVED_YAML_URL,
-    removedJsonPathUrl: REMOVED_JSONPATH_URL,
-    removedJmesPathUrl: REMOVED_JMESPATH_URL,
-    removedZSchemaUrl: REMOVED_Z_SCHEMA_URL,
-    removedFflate083Url: REMOVED_FFLATE_083_URL,
-  });
+    await caches.open('unrelated');
+    await (await caches.open('wtools-external-v21')).put(url, new Response('obsolete'));
+  }, REMOVED_NACL_URL);
 
   await page.goto('/');
   await waitForControl(page);
   await warmRuntimeAssets(page);
   const state = await page.evaluate(async ({
-    externalUrl, removedMarkedUrl, removedHighlightUrl, removedHighlightCssUrl,
-    removedBeautifyJsUrl, removedBeautifyCssUrl, removedBeautifyHtmlUrl, removedSqlFormatterUrl,
-    removedFflateUrl, removedFflate083Url, removedPakoUrl, removedYamlUrl, removedJsonPathUrl, removedJmesPathUrl,
-    removedZSchemaUrl,
     deflateEnginePath, zipEnginePath, zipWorkerPath,
     tomlEnginePath, jsonPathEnginePath, jmesPathEnginePath, jsonSchemaEnginePath,
   }) => {
@@ -249,7 +171,6 @@ test('설치 시 검증된 자산만 캐시하고 이전 버전 캐시를 삭제
     const jsonPathEngine = await runtime.match(jsonPathEnginePath);
     const jmesPathEngine = await runtime.match(jmesPathEnginePath);
     const jsonSchemaEngine = await runtime.match(jsonSchemaEnginePath);
-    const external = await caches.open('wtools-external-v21');
     return {
       keys,
       deflateEngineCached: !!deflateEngine,
@@ -259,39 +180,9 @@ test('설치 시 검증된 자산만 캐시하고 이전 버전 캐시를 삭제
       jsonPathEngineCached: !!jsonPathEngine,
       jmesPathEngineCached: !!jmesPathEngine,
       jsonSchemaEngineCached: !!jsonSchemaEngine,
-      externalCached: !!await external.match(externalUrl),
-      removedMarkedCached: !!await external.match(removedMarkedUrl),
-      removedHighlightCached: !!await external.match(removedHighlightUrl),
-      removedHighlightCssCached: !!await external.match(removedHighlightCssUrl),
-      removedBeautifyJsCached: !!await external.match(removedBeautifyJsUrl),
-      removedBeautifyCssCached: !!await external.match(removedBeautifyCssUrl),
-      removedBeautifyHtmlCached: !!await external.match(removedBeautifyHtmlUrl),
-      removedSqlFormatterCached: !!await external.match(removedSqlFormatterUrl),
-      removedFflateCached: !!await external.match(removedFflateUrl),
-      removedFflate083Cached: !!await external.match(removedFflate083Url),
-      removedPakoCached: !!await external.match(removedPakoUrl),
-      removedYamlCached: !!await external.match(removedYamlUrl),
-      removedJsonPathCached: !!await external.match(removedJsonPathUrl),
-      removedJmesPathCached: !!await external.match(removedJmesPathUrl),
-      removedZSchemaCached: !!await external.match(removedZSchemaUrl),
       shellName,
     };
   }, {
-    externalUrl: EXTERNAL_URL,
-    removedMarkedUrl: REMOVED_MARKED_URL,
-    removedHighlightUrl: REMOVED_HIGHLIGHT_URL,
-    removedHighlightCssUrl: REMOVED_HIGHLIGHT_CSS_URL,
-    removedBeautifyJsUrl: REMOVED_BEAUTIFY_JS_URL,
-    removedBeautifyCssUrl: REMOVED_BEAUTIFY_CSS_URL,
-    removedBeautifyHtmlUrl: REMOVED_BEAUTIFY_HTML_URL,
-    removedSqlFormatterUrl: REMOVED_SQL_FORMATTER_URL,
-    removedFflateUrl: REMOVED_FFLATE_URL,
-    removedFflate083Url: REMOVED_FFLATE_083_URL,
-    removedPakoUrl: REMOVED_PAKO_URL,
-    removedYamlUrl: REMOVED_YAML_URL,
-    removedJsonPathUrl: REMOVED_JSONPATH_URL,
-    removedJmesPathUrl: REMOVED_JMESPATH_URL,
-    removedZSchemaUrl: REMOVED_Z_SCHEMA_URL,
     deflateEnginePath: DEFLATE_ENGINE_PATH,
     zipEnginePath: ZIP_ENGINE_PATH,
     zipWorkerPath: ZIP_WORKER_PATH,
@@ -301,21 +192,8 @@ test('설치 시 검증된 자산만 캐시하고 이전 버전 캐시를 삭제
     jsonSchemaEnginePath: JSON_SCHEMA_ENGINE_PATH,
   });
   expect(state.keys).not.toContain('wtools-shell-v0');
-  expect(state.keys).not.toContain('wtools-external-v0');
-  expect(state.keys).not.toContain('wtools-external-v2');
-  expect(state.keys).not.toContain('wtools-external-v3');
-  expect(state.keys).not.toContain('wtools-external-v4');
-  expect(state.keys).not.toContain('wtools-external-v5');
-  expect(state.keys).not.toContain('wtools-external-v6');
-  expect(state.keys).not.toContain('wtools-external-v7');
-  expect(state.keys).not.toContain('wtools-external-v8');
-  expect(state.keys).not.toContain('wtools-external-v9');
-  expect(state.keys).not.toContain('wtools-external-v10');
-  expect(state.keys).not.toContain('wtools-external-v11');
-  expect(state.keys).not.toContain('wtools-external-v12');
-  expect(state.keys).not.toContain('wtools-external-v13');
-  expect(state.keys).not.toContain('wtools-external-v14');
-  expect(state.keys).not.toContain('wtools-external-v15');
+  expect(state.keys.some(key => key.startsWith('wtools-external-'))).toBe(false);
+  expect(state.keys).toContain('unrelated');
   expect(state.shellName).toMatch(/^wtools-shell-[0-9a-f]{12}$/);
   expect(state.deflateEngineCached).toBe(true);
   expect(state.zipEngineCached).toBe(true);
@@ -324,25 +202,7 @@ test('설치 시 검증된 자산만 캐시하고 이전 버전 캐시를 삭제
   expect(state.jsonPathEngineCached).toBe(true);
   expect(state.jmesPathEngineCached).toBe(true);
   expect(state.jsonSchemaEngineCached).toBe(true);
-  expect(state.externalCached).toBe(true);
-  expect(state.removedMarkedCached).toBe(false);
-  expect(state.removedHighlightCached).toBe(false);
-  expect(state.removedHighlightCssCached).toBe(false);
-  expect(state.removedBeautifyJsCached).toBe(false);
-  expect(state.removedBeautifyCssCached).toBe(false);
-  expect(state.removedBeautifyHtmlCached).toBe(false);
-  expect(state.removedSqlFormatterCached).toBe(false);
-  expect(state.removedFflateCached).toBe(false);
-  expect(state.removedFflate083Cached).toBe(false);
-  expect(state.removedPakoCached).toBe(false);
-  expect(state.removedYamlCached).toBe(false);
-  expect(state.removedJsonPathCached).toBe(false);
-  expect(state.removedJmesPathCached).toBe(false);
-  expect(state.removedZSchemaCached).toBe(false);
-
   await context.setOffline(true);
-  const externalStatus = await page.evaluate((url) => fetch(url).then((response) => response.status), EXTERNAL_URL);
-  expect(externalStatus).toBe(200);
 
   await page.evaluate(() => { location.hash = '#/tool/gzip'; });
   const gzip = page.locator('#content .io').first();
@@ -494,75 +354,6 @@ test('대기 중인 새 Worker를 적용하면 페이지를 정확히 한 번 �
     .toBe(2);
   await page.waitForTimeout(1_000);
   expect(await page.evaluate(() => Number(sessionStorage.getItem('wtools-update-test-loads')))).toBe(2);
-});
-
-test('변조된 제3자 응답과 캐시를 폐기하고 한국어 오류를 반환한다', async ({ page }) => {
-  await page.goto('/');
-  await waitForControl(page);
-  const result = await page.evaluate(async () => {
-    await import('/js/sw-integrity.js');
-    const { verifiedCached, fetchVerified, IntegrityError, integrityErrorResponse } = globalThis.WTOOLS_INTEGRITY;
-    const integrity = globalThis.WTOOLS_DEPENDENCIES.cdn.tweetnacl.integrity;
-    const altered = () => new Response('globalThis.altered = true;', {
-      headers: { 'Content-Type': 'application/javascript' },
-    });
-    let cachedDeleted = false;
-    const corruptCache = {
-      match: async () => altered(),
-      delete: async () => { cachedDeleted = true; },
-    };
-    const cached = await verifiedCached(corruptCache, 'https://example.com/library.js', integrity);
-
-    let fetchedDeleted = false;
-    let putCalled = false;
-    const networkCache = {
-      put: async () => { putCalled = true; },
-      delete: async () => { fetchedDeleted = true; },
-    };
-    let integrityError = false;
-    try {
-      await fetchVerified(networkCache, 'https://example.com/library.js', integrity, async () => altered());
-    } catch (error) {
-      integrityError = error instanceof IntegrityError;
-    }
-    const response = integrityErrorResponse();
-    return {
-      status: response.status,
-      body: await response.text(),
-      errorCode: response.headers.get('X-WTools-Error'),
-      cacheControl: response.headers.get('Cache-Control'),
-      cached,
-      cachedDeleted,
-      fetchedDeleted,
-      putCalled,
-      integrityError,
-    };
-  });
-  expect(result.status).toBe(502);
-  expect(result.body).toContain('무결성 검증에 실패했습니다');
-  expect(result.errorCode).toBe('WTI001');
-  expect(result.cacheControl).toBe('no-store');
-  expect(result.cached).toBeNull();
-  expect(result.cachedDeleted).toBe(true);
-  expect(result.fetchedDeleted).toBe(true);
-  expect(result.putCalled).toBe(false);
-  expect(result.integrityError).toBe(true);
-});
-
-test('제3자 모듈 재시도 URL도 원본 경로의 무결성을 검증한다', async ({ page, context }) => {
-  await page.goto('/');
-  await waitForControl(page);
-  await context.setOffline(true);
-  const result = await page.evaluate(async () => {
-    const entry = Object.values(globalThis.WTOOLS_DEPENDENCIES.vendored)[0];
-    const path = '/' + entry.path;
-    const shell = (await caches.keys()).find((key) => key.startsWith('wtools-shell-'));
-    const cache = await caches.open(shell.replace('wtools-shell-', 'wtools-runtime-'));
-    await cache.put(path, new Response('altered vendor'));
-    const response = await fetch(path + '?retry=123');
-    return { status: response.status, error: response.headers.get('X-WTools-Error'), cached: !!await cache.match(path) };
-  });
-  expect(result).toEqual({ status: 502, error: 'WTI001', cached: false });
 });
 
 test('3단계 제3자 코덱 캐시를 제거하고 자체 Zstandard·Bzip2·LZ4가 오프라인에서 동작한다', async ({ page, context }) => {
@@ -823,4 +614,63 @@ test('hash-wasm 캐시를 폐기하고 BLAKE·xxHash와 Argon2를 각각 재시�
   await io.getByRole('button', { name: '검증', exact: true }).click();
   await expect(output).toHaveValue('✔ 비밀번호가 일치합니다.');
   expect(external).toEqual([]);
+});
+
+test('Ed25519·PGP 이전 자산 삭제, 오프라인 실패·재시도와 캐시 후 재실행', async ({ page, context }) => {
+  const oldModule = '/assets/vendor/openpgp-5.11.3.min.mjs';
+  const unexpected = [];
+  context.on('request', req => {
+    const url = new URL(req.url());
+    if (url.hostname !== '127.0.0.1' || url.pathname === oldModule) unexpected.push(url.pathname);
+  });
+  await page.goto('/404.html');
+  await page.evaluate(async path => {
+    await (await caches.open('wtools-runtime-old')).put(path, new Response('obsolete'));
+  }, oldModule);
+  await page.goto('/');
+  await waitForControl(page);
+  expect(await page.evaluate(async path => ({
+    old: !!await caches.match(path),
+    runtime: Object.keys(globalThis.WTOOLS_DEPENDENCIES.cdn).concat(Object.keys(globalThis.WTOOLS_DEPENDENCIES.vendored)),
+    worker: !!await caches.match('/js/workers/public-key.js'),
+    pgp: !!await caches.match('/js/lib/pgp/openpgp.js'),
+  }), oldModule)).toEqual({ old: false, runtime: [], worker: false, pgp: false });
+
+  await page.goto('/#/tool/ec-sign');
+  const gen = page.locator('#content .io').first();
+  await expect(gen).toBeVisible();
+  // Selecting a key algorithm triggers generation automatically.
+  await context.setOffline(true);
+  await gen.getByLabel('알고리즘').selectOption('Ed25519');
+  await expect(gen.locator('.out-html .error')).toContainText('암호 Worker를 불러오지 못했습니다');
+  await context.setOffline(false);
+  await gen.getByRole('button', { name: '다시 시도' }).click();
+  await expect(gen.locator('.out-html')).toContainText('공개키 (raw hex)');
+  expect(await page.evaluate(() => caches.match('/js/lib/pgp/openpgp.js').then(Boolean))).toBe(false);
+
+  await context.setOffline(true);
+  await page.reload();
+  await gen.getByLabel('알고리즘').selectOption('Ed25519');
+  await expect(gen.locator('.out-html')).toContainText('공개키 (raw hex)');
+  await page.goto('/#/tool/pgp-keygen');
+  const out = gen.locator('textarea.out');
+  await gen.getByRole('button', { name: '키 생성', exact: true }).click();
+  await expect(out).toHaveValue(/모듈을 불러오지 못했습니다/);
+  await context.setOffline(false);
+  await gen.getByRole('button', { name: '다시 시도' }).click();
+  await expect(out).toHaveValue(/END PGP PRIVATE KEY BLOCK/);
+  const [pub, priv] = (await out.inputValue()).split(/(?=-----BEGIN PGP PRIVATE KEY BLOCK-----)/);
+  await page.goto('/#/tool/pgp-crypt');
+  const inputs = gen.locator('textarea.mono:not(.out)');
+  await inputs.nth(1).fill(pub);
+  await gen.getByRole('button', { name: '암호화', exact: true }).click();
+  await expect(out).toHaveValue(/END PGP MESSAGE/);
+  const encrypted = await out.inputValue();
+  await context.setOffline(true);
+  await page.reload();
+  await inputs.nth(0).fill(encrypted);
+  await inputs.nth(1).fill(priv);
+  await gen.getByRole('button', { name: '복호화', exact: true }).click();
+  await expect(out).toHaveValue('비밀 메시지');
+  expect(unexpected).toEqual([]);
 });

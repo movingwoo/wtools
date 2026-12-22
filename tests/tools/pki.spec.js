@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { test, expect, toolCases, openTool, ioSection, setOption, fillInputs, clickAction, kvValue, grabDownload } from '../helpers.js';
-import { PKI, makeTestPki, pemToDer } from '../fixtures.js';
+import { PKI, makeTestPki, makeEd25519, pemToDer } from '../fixtures.js';
 
 const pki = makeTestPki({ workflow: true });
 const CERT_HEX = pemToDer(pki.cert).toString('hex');
@@ -608,5 +608,36 @@ test.describe('공개키 모듈 첫 로드 실패', () => {
       await clickAction(io, '다시 시도');
       await expect.poll(() => kvValue(io, '시리얼 번호')).toBe(PKI.serialHex);
     });
+  }
+});
+
+test('jwk-pem: Ed25519 개인키에서 공개키와 지문을 복원한다', async ({ page }) => {
+  const { privatePem, publicPem, jwk } = makeEd25519();
+  const { crv, kty, x } = jwk;
+  const kid = createHash('sha256').update(JSON.stringify({ crv, kty, x })).digest('base64url');
+  await openTool(page, 'jwk-pem');
+  const io = ioSection(page);
+  for (const [pem, expected] of [[privatePem, jwk], [publicPem, { crv, kty, x }]]) {
+    await fillInputs(io, pem);
+    await clickAction(io, 'PEM → JWK');
+    const output = io.locator('pre[data-transfer-key]');
+    await expect(output).toContainText(kid);
+    expect(JSON.parse(await output.textContent())).toEqual({ ...expected, kid });
+    await fillInputs(io, JSON.stringify(expected));
+    await clickAction(io, 'JWK → PEM');
+    await expect(output).toHaveText(pem);
+  }
+  await fillInputs(io, JSON.stringify({ ...jwk, x: makeEd25519().jwk.x }));
+  await clickAction(io, 'JWK → PEM');
+  await expect(io.locator('.out-html .error')).toContainText('일치하지 않습니다');
+  await expect(io.locator('.out-html .error')).not.toContainText(jwk.d);
+  await fillInputs(io, JSON.stringify({ crv, kty, d: jwk.d }));
+  await clickAction(io, 'JWK → PEM');
+  await expect(io.locator('pre[data-transfer-key]')).toHaveText(privatePem);
+  await expect.poll(() => kvValue(io, '지문 (kid)')).toBe(kid);
+  for (const invalid of [x.slice(0, -1), x.slice(0, -1) + 'B', 42]) {
+    await fillInputs(io, JSON.stringify({ crv, kty, x: invalid }));
+    await clickAction(io, 'JWK → PEM');
+    await expect(io.locator('.out-html .error')).toContainText('Base64url');
   }
 });

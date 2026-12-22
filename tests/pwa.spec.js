@@ -1,7 +1,7 @@
 import { test as base, expect } from '@playwright/test';
-import { cdnCache } from './cdn-cache.js';
+import { serviceWorkerFixture } from './service-worker-fixture.js';
 
-const test = base.extend({ ...cdnCache });
+const test = base.extend({ ...serviceWorkerFixture });
 test.use({ allowServiceWorker: true });
 
 test('manifest·아이콘·시작 URL이 Chromium 설치 가능성 검사를 통과한다', async ({ page }) => {

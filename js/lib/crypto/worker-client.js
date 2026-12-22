@@ -20,13 +20,19 @@ export function runCrypto(action, payload, signal, onProgress) {
   if (signal?.aborted) return Promise.reject(abortError());
   if (payload.data) limit(payload.data);
   if (payload.key instanceof Uint8Array) limit(payload.key, MAX_KEY_BYTES);
+  if (action.startsWith('pgp-')) {
+    if (payload.text.length > MAX_CRYPTO_BYTES * 2 || payload.key?.length > 1024 * 1024)
+      throw new Error('PGP 메시지 또는 키가 입력 한도를 넘습니다.');
+    if (payload.pass?.length > MAX_KEY_BYTES) throw new Error('패스프레이즈는 최대 64 KiB입니다.');
+  }
   if (payload.values) {
     if (payload.values.text.length > MAX_CRYPTO_BYTES * 3) throw new Error('암호 입력은 최대 16 MiB입니다.');
     if (payload.values.key.length > MAX_KEY_BYTES) throw new Error('키 또는 비밀번호는 최대 64 KiB입니다.');
   }
   if (typeof Worker === 'undefined') return Promise.reject(new Error('이 브라우저는 암호 작업에 필요한 Web Worker를 지원하지 않습니다.'));
   return new Promise((resolve, reject) => {
-    const file = action === 'hash-modern' ? 'modern-hash.js'
+    const file = /^(ed|pgp)-/.test(action) ? 'public-key.js'
+      : action === 'hash-modern' ? 'modern-hash.js'
       : ['argon2', 'bcrypt', 'pbkdf2'].includes(action) ? 'password-hash.js' : 'crypto.js';
     const worker = new Worker(new URL('../../workers/' + file, import.meta.url), { type: 'module' });
     const finish = (error, result) => {

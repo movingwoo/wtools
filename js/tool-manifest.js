@@ -823,7 +823,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "ROT13, ROT47, 카이사르, 아트바시, 비제네르, 레일 펜스 암호를 적용하거나 해독합니다.",
     "keywords": "rot13 rot47 caesar shift atbash vigenere railfence classic cipher 시저 카이사르 고전암호 치환",
     "module": "./tools/cryptotools.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "aes",
@@ -832,7 +832,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "AES-GCM 인증 암호화를 기본으로 제공하며 CBC/CTR 등 레거시 호환 모드도 지원합니다.",
     "keywords": "aes gcm cbc ctr rijndael symmetric authenticated encrypt pbkdf2 openssl",
     "module": "./tools/cryptotools.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "des",
@@ -841,7 +841,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "DES 대칭키 암호화 (레거시, 보안 취약).",
     "keywords": "des symmetric",
     "module": "./tools/cryptotools.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "tripledes",
@@ -850,7 +850,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "3DES 대칭키 암호화 (레거시, 새 데이터 보호에는 권장하지 않음).",
     "keywords": "3des triple des",
     "module": "./tools/cryptotools.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "blowfish",
@@ -859,7 +859,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "Blowfish 대칭키 암호화 (레거시 호환용).",
     "keywords": "blowfish symmetric",
     "module": "./tools/cryptotools.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "xor",
@@ -868,7 +868,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "반복 키 XOR 암호화/복호화를 수행합니다.",
     "keywords": "xor cipher",
     "module": "./tools/cryptotools.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "xor-brute",
@@ -877,7 +877,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "단일 바이트 XOR로 암호화된 데이터를 모든 키(0~255)로 시도합니다.",
     "keywords": "xor brute force crack single byte",
     "module": "./tools/cryptotools.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "ec-sign",
@@ -886,7 +886,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "타원곡선 키를 만들고 메시지에 서명하거나 서명을 검증합니다. P-256/384/521과 Ed25519를 지원합니다.",
     "keywords": "ecdsa ed25519 elliptic curve sign verify keypair p256 p384 p521 eddsa 타원곡선 서명 검증",
     "module": "./tools/cryptotools.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "password-hash",
@@ -895,7 +895,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "Argon2, PBKDF2, bcrypt로 비밀번호 해시를 생성하고 검증합니다.",
     "keywords": "password hash pbkdf2 bcrypt argon2 argon2id salt verify 비밀번호 해시 검증",
     "module": "./tools/cryptotools.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "otp",
@@ -904,7 +904,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "Base32 시크릿으로 일회용 인증 코드를 만들고 otpauth QR 코드를 생성합니다.",
     "keywords": "totp hotp otp authenticator 2fa mfa qr one time password",
     "module": "./tools/cryptotools.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "rsa-keygen",
@@ -913,7 +913,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "RSA 개인키/공개키 페어를 PEM 형식으로 생성합니다.",
     "keywords": "rsa key pair generate pem",
     "module": "./tools/cryptotools.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "rsa-crypt",
@@ -922,25 +922,25 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "RSA 공개키로 암호화(OAEP), 개인키로 복호화하거나 서명/검증합니다.",
     "keywords": "rsa oaep encrypt decrypt sign verify",
     "module": "./tools/cryptotools.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "pgp-keygen",
     "cat": "암호화 / 복호화",
     "name": "PGP 키 생성",
     "desc": "이름·이메일로 PGP 키페어를 생성합니다.",
-    "keywords": "pgp gpg key generate",
+    "keywords": "pgp gpg key generate openpgp curve25519 rsa 4096 ascii armor 패스프레이즈",
     "module": "./tools/cryptotools.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "pgp-crypt",
     "cat": "암호화 / 복호화",
     "name": "PGP 암호화/복호화",
     "desc": "공개키로 메시지를 암호화하거나 개인키로 복호화합니다.",
-    "keywords": "pgp gpg encrypt decrypt",
+    "keywords": "pgp gpg encrypt decrypt openpgp curve25519 rsa ascii armor",
     "module": "./tools/cryptotools.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "token-gen",
@@ -949,7 +949,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "암호학적으로 안전한 랜덤 토큰을 생성합니다.",
     "keywords": "token secret random password generate api key passphrase diceware entropy 패스프레이즈 엔트로피",
     "module": "./tools/cryptotools.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "x509-parse",
@@ -969,7 +969,7 @@ export const TOOL_MANIFESTS = Object.freeze([
       ]
     },
     "module": "./tools/pki.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "pkcs10-csr",
@@ -1003,7 +1003,7 @@ export const TOOL_MANIFESTS = Object.freeze([
       ]
     },
     "module": "./tools/pki.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "key-cert-match",
@@ -1037,7 +1037,7 @@ export const TOOL_MANIFESTS = Object.freeze([
       ]
     },
     "module": "./tools/pki.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "certificate-chain",
@@ -1071,7 +1071,7 @@ export const TOOL_MANIFESTS = Object.freeze([
       ]
     },
     "module": "./tools/pki.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "asn1-parse",
@@ -1093,7 +1093,7 @@ export const TOOL_MANIFESTS = Object.freeze([
       ]
     },
     "module": "./tools/pki.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "pem-hex",
@@ -1127,7 +1127,7 @@ export const TOOL_MANIFESTS = Object.freeze([
       ]
     },
     "module": "./tools/pki.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "jwk-pem",
@@ -1160,7 +1160,7 @@ export const TOOL_MANIFESTS = Object.freeze([
       ]
     },
     "module": "./tools/pki.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "ssh-hostkey",
@@ -1169,7 +1169,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "SSH 공개키(authorized_keys 형식)의 타입, 비트, 지문(fingerprint)을 분석합니다.",
     "keywords": "ssh key fingerprint host rsa ed25519",
     "module": "./tools/pki.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "privkey-info",
@@ -1189,7 +1189,7 @@ export const TOOL_MANIFESTS = Object.freeze([
       ]
     },
     "module": "./tools/pki.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "subnet",

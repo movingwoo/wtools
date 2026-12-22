@@ -1,9 +1,9 @@
 // 암호화 / 복호화 도구 정밀 테스트.
 // 결정적 벡터(NIST AES-GCM, AES-CBC, RFC 4226 HOTP, PBKDF2 고정 솔트)와
 // 왕복(암호화→복호화) 검증을 함께 사용한다. TweetNaCl.js·OpenPGP.js의
-// CDN 및 로컬 지연 로드 경로도 함께 검증한다.
+// CDN 및 로컬 지연 로드 경로도 함께 검증하던 테스트로 자체 Worker의 호환성을 확인한다.
 import { sign, verify } from 'node:crypto';
-import { rfc6238Secret } from '../fixtures.js';
+import { makeEd25519, makeRsaPgpMessage, rfc6238Secret } from '../fixtures.js';
 import { test, expect, toolCases, openTool, ioSection, setOption, fillInputs, clickAction, kvValue } from '../helpers.js';
 
 // NIST SP 800-38D AES-128-GCM: 빈 평문, 0 키, 96비트 0 IV → 128비트 인증 태그
@@ -532,7 +532,7 @@ test('RSA 키 생성은 2048비트 이상만 제공하고 SHA-1 서명 생성은
   await expect(io.locator('textarea.out')).toHaveValue(/SHA-1 서명 생성은 차단/);
 });
 
-// PGP 키 생성 → 암호화/복호화 왕복 (OpenPGP.js 로컬 모듈 로드 포함)
+// PGP 키 생성 → 암호화/복호화 왕복 (OpenPGP.js 로컬 모듈 로드 포함 경로를 대체한 자체 Worker 사용)
 test('pgp: 키 생성 → 암복호화 왕복', async ({ page }) => {
   test.setTimeout(90_000);
   await openTool(page, 'pgp-keygen');
@@ -568,6 +568,8 @@ for (const alg of ['P-256', 'P-384', 'P-521', 'Ed25519']) {
     const genIo = ioSection(page, 0);
     await setOption(genIo, '알고리즘', alg);
     await clickAction(genIo, '키 페어 생성');
+    // 알고리즘 선택으로 자동 생성된 키와 버튼으로 다시 만든 키가 섞이지 않게 기다린다.
+    await expect(genIo).toHaveAttribute('aria-busy', 'false');
     await expect.poll(() => kvValue(genIo, '알고리즘')).toBe(alg);
     const privateKey = await kvValue(genIo, '개인키 (PKCS#8 PEM)');
     const publicKey = await kvValue(genIo, '공개키 (SPKI PEM)');
@@ -692,3 +694,77 @@ toolCases('cryptotools', [
   options: { '방식': 'hotp', '알고리즘': algorithm, '자릿수': '8', '주기/카운터': 1 },
   inputs: rfc6238Secret(length), action: '코드 생성', htmlContains: [code],
 })));
+
+test('ec-sign: Ed25519 빈 메시지의 Hex 서명이 Node와 일치한다', async ({ page }) => {
+  const { privatePem, publicPem } = makeEd25519();
+  await openTool(page, 'ec-sign');
+  const io = ioSection(page, 1);
+  await setOption(io, '알고리즘', 'Ed25519');
+  await setOption(io, '출력 인코딩', 'hex');
+  await fillInputs(io, ['', privatePem, '']);
+  await clickAction(io, '서명');
+  const expected = sign(null, Buffer.alloc(0), privatePem).toString('hex');
+  const out = io.locator('textarea.out');
+  await expect(out).toHaveValue(expected);
+  await fillInputs(io, ['', publicPem, expected]);
+  await clickAction(io, '검증');
+  await expect(out).toHaveValue('✔ 서명이 유효합니다.');
+});
+
+for (const type of ['ecc', 'rsa']) {
+  test(`pgp: ${type} 보호된 키, 잘못된 암호, 여러 줄과 빈 메시지`, async ({ page }) => {
+    test.setTimeout(120_000);
+    const pass = '테스트 패스프레이즈';
+    await openTool(page, 'pgp-keygen');
+    const gen = ioSection(page);
+    await setOption(gen, '알고리즘', type);
+    await setOption(gen, '패스프레이즈(선택)', pass);
+    await clickAction(gen, '키 생성');
+    const keys = gen.locator('textarea.out');
+    await expect(keys).toHaveValue(/END PGP PRIVATE KEY BLOCK/, { timeout: 90_000 });
+    const [pub, priv] = (await keys.inputValue()).split(/(?=-----BEGIN PGP PRIVATE KEY BLOCK-----)/);
+    await openTool(page, 'pgp-crypt');
+    const io = ioSection(page);
+    const out = io.locator('textarea.out');
+    for (const input of ['한국어\nOpenPGP 🔑', '']) {
+      await fillInputs(io, [input, pub]);
+      await clickAction(io, '암호화');
+      await expect(out).toHaveValue(/^-----BEGIN PGP MESSAGE-----/);
+      const armor = await out.inputValue();
+      await fillInputs(io, [armor, priv]);
+      if (input) {
+        await setOption(io, '개인키 패스프레이즈', '잘못된 암호');
+        await clickAction(io, '복호화');
+        await expect(io).toHaveAttribute('aria-busy', 'false');
+        expect(await out.inputValue()).toMatch(/패스프레이즈/);
+        expect(await out.inputValue()).not.toContain(input);
+      }
+      await setOption(io, '개인키 패스프레이즈', pass);
+      await clickAction(io, '복호화');
+      await expect(io).toHaveAttribute('aria-busy', 'false');
+      await expect(out).toHaveValue(input);
+    }
+    if (type === 'rsa') {
+      for (const layers of [1, 4]) {
+        const text = 'Node RSA와 zlib';
+        await fillInputs(io, [await makeRsaPgpMessage(pub, text, layers), priv]);
+        await clickAction(io, '복호화');
+        await expect(out).toHaveValue(layers === 1 ? text : /압축 중첩 한도/);
+      }
+    }
+  });
+}
+
+test('ec-sign: Ed25519와 길이가 같은 X25519 PEM 및 잘린 서명을 거부한다', async ({ page }) => {
+  const { publicPem } = makeEd25519();
+  const wrong = publicPem.replace('MCowBQYDK2Vw', 'MCowBQYDK2Vu');
+  await openTool(page, 'ec-sign');
+  const io = ioSection(page, 1);
+  await setOption(io, '알고리즘', 'Ed25519');
+  await fillInputs(io, ['메시지', wrong, 'AAAA']);
+  await clickAction(io, '검증');
+  await expect(io.locator('textarea.out')).toHaveValue(/Ed25519 공개키 PEM이 아닙니다/);
+  await fillInputs(io, ['메시지', publicPem, 'AAAA']);
+  await clickAction(io, '검증');
+  await expect(io.locator('textarea.out')).toHaveValue(/64바이트/);
+});

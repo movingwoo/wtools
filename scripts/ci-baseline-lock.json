@@ -34,7 +34,6 @@
   "githubActions": {
     "actions/checkout": 7,
     "actions/setup-node": 7,
-    "actions/cache": 6,
     "actions/configure-pages": 6,
     "actions/upload-pages-artifact": 5,
     "actions/deploy-pages": 5

@@ -136,17 +136,12 @@ bzip2/libbzip2 version 1.0.8 of 13 July 2019
 BLAKE3 순열은 [BLAKE3 명세](https://github.com/BLAKE3-team/BLAKE3-specs),
 XXH3의 192바이트 기본 상수는 [xxHash 명세](https://github.com/Cyan4973/xxHash/blob/dev/doc/xxhash_spec.md)에 정의되어 있습니다.
 
-## 로컬 고정 ESM
+## 공개키 알고리즘과 형식
 
-동적 모듈과 하위 자산은 공급망 무결성을 위해 SHA-384로 고정한 검토본을
-`assets/vendor/`에 포함합니다. 정확한 원본 URL, 파일별 해시와 사용처는
-`js/dependencies.js`가 관리합니다.
-
-| 패키지 | 버전 | 라이선스 | 사용 범위 |
-|---|---:|---|---|
-| OpenPGP.js | 5.11.3 | LGPL-3.0-or-later | PGP 키·암복호화 |
-
-각 파일은 위 패키지의 배포본을 사용하며, 원본과 로컬 파일의 해시를 등록부에서 검증합니다.
+Ed25519와 X25519의 곡선 상수는 [RFC 8032](https://www.rfc-editor.org/rfc/rfc8032)와
+[RFC 7748](https://www.rfc-editor.org/rfc/rfc7748)에 정의되어 있습니다. OpenPGP v4 패킷과
+키 교환은 [RFC 4880](https://www.rfc-editor.org/rfc/rfc4880), [RFC 6637](https://www.rfc-editor.org/rfc/rfc6637),
+[RFC 9580](https://www.rfc-editor.org/rfc/rfc9580)의 호환 형식을 바탕으로 구현했습니다.
 
 ## 테스트 전용 의존성
 

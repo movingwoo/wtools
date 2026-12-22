@@ -31,7 +31,7 @@ tests/              Playwright browser tests (CI-only; own package.json, not par
 tests/tools/        Per-tool input/output cases, one spec per `js/tools/` module
 tests/helpers.js    Shared UI driver and the table-driven `toolCases` runner
 tests/fixtures.js   Test material built at run time (images, certificates, keys)
-tests/cdn-cache.js  Fixture that serves lazily loaded CDN libraries from a local cache
+tests/service-worker-fixture.js  Isolates service workers and unmocked external requests
 scripts/            Dependency-free repository and static-site validation scripts
 .github/workflows/  validate.yml on every PR and main push; nightly.yml once a day
 FEATURES.md         Feature inventory grouped by category
@@ -49,7 +49,7 @@ python3 -m http.server 8000
 
 Then open `http://localhost:8000` and validate changes manually.
 
-CI (`.github/workflows/validate.yml`) checks JavaScript syntax, validates registrations and static assets, and runs the Playwright browser suite on every PR and every push to `main`. Nightly re-runs Chromium against the real CDN. Scheduled compatibility checks cover the closest minimum engines. The dependency and standards review runs only via `workflow_dispatch`. CI uses digest-pinned official Playwright images, and `validate_static.py` keeps the primary image and package versions aligned. To run the browser tests locally, use the Node version pinned in both `.node-version` and `tests/.node-version` (22, the same major CI uses). The test package rejects other Node majors, and `validate_static.py` keeps the two version files aligned. With `fnm` or `nvm` installed, the version switches automatically on entering either the repository or `tests/`.
+CI (`.github/workflows/validate.yml`) checks JavaScript syntax, validates registrations and static assets, and runs the Playwright browser suite on every PR and every push to `main`. Nightly checks production security headers. Scheduled compatibility checks cover the closest minimum engines. The dependency and standards review runs only via `workflow_dispatch`. CI uses digest-pinned official Playwright images, and `validate_static.py` keeps the primary image and package versions aligned. To run the browser tests locally, use the Node version pinned in both `.node-version` and `tests/.node-version` (22, the same major CI uses). The test package rejects other Node majors, and `validate_static.py` keeps the two version files aligned. With `fnm` or `nvm` installed, the version switches automatically on entering either the repository or `tests/`.
 
 ```bash
 cd tests
@@ -80,7 +80,7 @@ Follow these conventions when adding cases:
 - Stub external network calls with `page.route` so a case never depends on a live service.
 - Console errors fail every test. Allow an expected one with `test.use({ allowConsoleErrors: ['...'] })` and explain why in a comment.
 
-CDN libraries loaded lazily by tools are cached on disk by `tests/cdn-cache.js`, so a CDN hiccup does not fail a run and repeat runs stay offline. The cache lives in `tests/.lib-cache` (gitignored; CI restores it with `actions/cache`), and the browser still validates every cached response against the SRI hash pinned in `js/core.js`. The same fixture disables service worker registration with an init script, because `sw.js` caches those same external hosts and a request a service worker handles is invisible to `page.route`. Do not replace this with Playwright's `serviceWorkers: 'block'` — that option injects an init script that reads `navigator.serviceWorker`, which is a `SecurityError` inside the empty-sandbox preview iframe the markdown tool builds, and the resulting `pageerror` fails the console guard. Browser tests do not touch the real CDN; `.github/workflows/nightly.yml` checks every registered CDN response, CORS header, and SRI pin once a day to catch a dead pin or a withdrawn package. It does not re-run the browser suite. A new browser test entry point must spread `cdnCache` into its `test.extend({ ... })`.
+The shared fixture in `tests/service-worker-fixture.js` blocks unmocked external requests and disables service worker registration with an init script. Service worker and PWA tests opt in with `allowServiceWorker: true`. Do not replace this with Playwright's `serviceWorkers: 'block'` — that option injects an init script that reads `navigator.serviceWorker`, which is a `SecurityError` inside the empty-sandbox preview iframe the markdown tool builds, and the resulting `pageerror` fails the console guard. A new browser test entry point must spread `serviceWorkerFixture` into its `test.extend({ ... })`.
 
 For a quick JavaScript syntax/module check on macOS, use:
 

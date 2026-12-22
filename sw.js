@@ -1,27 +1,9 @@
 // sw.js — 최소 앱 셸만 사전 캐시하고, 도구·엔진은 첫 사용 후 runtime 캐시에 저장한다.
-importScripts('./js/dependencies.js');
-importScripts('./js/sw-integrity.js');
-
 const CACHE_PREFIX = 'wtools-';
 // scripts/update_cache_version.py가 앱 셸 내용의 SHA-256 앞 12자리와 일치시킨다.
-const CACHE_REVISION = '41af9c31b948';
+const CACHE_REVISION = '55317848656b';
 const CACHE_NAME = CACHE_PREFIX + 'shell-' + CACHE_REVISION;
 const RUNTIME_CACHE_NAME = CACHE_PREFIX + 'runtime-' + CACHE_REVISION;
-const EXTERNAL_CACHE_PREFIX = CACHE_PREFIX + 'external-';
-const EXTERNAL_CACHE_NAME = EXTERNAL_CACHE_PREFIX + 'v21';
-const dependencies = self.WTOOLS_DEPENDENCIES;
-const externalIntegrity = new Map(Object.values(dependencies.cdn)
-  .map(({ url, integrity }) => [url, integrity]));
-const vendoredIntegrity = new Map(Object.values(dependencies.vendored)
-  .map(({ path, integrity }) => [new URL('./' + path, self.registration.scope).href, integrity]));
-const {
-  responseMatches,
-  verifiedCached,
-  fetchVerified,
-  IntegrityError,
-  diagnosticErrorResponse,
-  integrityErrorResponse,
-} = self.WTOOLS_INTEGRITY;
 const APP_SHELL = [
   './',
   './index.html',
@@ -38,7 +20,6 @@ const APP_SHELL = [
   './js/main.js',
   './js/runtime-cache.js',
   './js/tool-manifest.js',
-  './js/sw-integrity.js',
   './js/theme.js',
 ];
 const RUNTIME_ASSETS = [
@@ -69,7 +50,11 @@ const RUNTIME_ASSETS = [
   './assets/data/figlet/Speed.flf',
   './assets/data/figlet/Standard.flf',
   './assets/eff-short-wordlist-1.txt',
-  './assets/vendor/openpgp-5.11.3.min.mjs',
+  './js/lib/pgp/keys.js',
+  './js/lib/pgp/openpgp.js',
+  './js/lib/pgp/packets.js',
+  './js/lib/pgp/rsa.js',
+  './js/lib/pgp/symmetric.js',
   './js/lib/archive/brotli-encode.js',
   './js/lib/archive/brotli-decode.js',
   './js/lib/archive/brotli-tables.js',
@@ -133,6 +118,9 @@ const RUNTIME_ASSETS = [
   './js/workers/toml.js',
   './js/workers/yaml.js',
   './js/lib/crypto/aes.js',
+  './js/lib/crypto/curve25519.js',
+  './js/lib/crypto/ed-keys.js',
+  './js/workers/public-key.js',
   './js/lib/crypto/hash64.js',
   './js/lib/crypto/hash-base.js',
   './js/lib/crypto/blowfish-constants.js',
@@ -190,12 +178,8 @@ async function cacheUsedAssets(urls) {
       const cache = await cacheFor(request);
       if (await cache.match(request)) continue;
       try {
-        const integrity = vendoredIntegrity.get(request.url);
-        if (integrity) await fetchVerified(cache, request, integrity);
-        else {
-          const response = await fetch(request);
-          if (response.ok) await cache.put(request, response);
-        }
+        const response = await fetch(request);
+        if (response.ok) await cache.put(request, response);
       } catch { /* Offline setup may be retried by using the asset online. */ }
     }
   }));
@@ -208,10 +192,6 @@ self.addEventListener('install', (event) => {
       const request = new Request(new URL(ref, self.registration.scope), { cache: 'reload' });
       const response = await fetch(request);
       if (!response.ok) throw new Error(`앱 셸을 가져오지 못했습니다: ${ref}`);
-      const integrity = vendoredIntegrity.get(request.url);
-      if (integrity && !await responseMatches(response, integrity)) {
-        throw new Error(`제3자 자산 무결성 검증에 실패했습니다: ${ref}`);
-      }
       await cache.put(request, response);
     }));
   })());
@@ -220,22 +200,8 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    const oldExternalNames = keys.filter((key) =>
-      key.startsWith(EXTERNAL_CACHE_PREFIX) && key !== EXTERNAL_CACHE_NAME);
-    const external = await caches.open(EXTERNAL_CACHE_NAME);
-    for (const [url, integrity] of externalIntegrity) {
-      const request = new Request(url);
-      if (await verifiedCached(external, request, integrity)) continue;
-      for (const name of oldExternalNames) {
-        const cached = await verifiedCached(await caches.open(name), request, integrity);
-        if (!cached) continue;
-        await external.put(request, cached.clone());
-        break;
-      }
-    }
-    await Promise.all(keys.filter((key) =>
-      (key.startsWith(CACHE_PREFIX) && !key.startsWith(EXTERNAL_CACHE_PREFIX) && key !== CACHE_NAME && key !== RUNTIME_CACHE_NAME)
-      || oldExternalNames.includes(key))
+    // Previous versions also created external caches. Drop all obsolete W-Tools caches.
+    await Promise.all(keys.filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME && key !== RUNTIME_CACHE_NAME)
       .map((key) => caches.delete(key)));
     await self.clients.claim();
   })());
@@ -252,39 +218,10 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
 
-  if (url.origin !== self.location.origin) {
-    const integrity = externalIntegrity.get(url.href);
-    if (!integrity) return;
-    event.respondWith((async () => {
-      const cache = await caches.open(EXTERNAL_CACHE_NAME);
-      const cached = await verifiedCached(cache, request, integrity);
-      const refresh = fetchVerified(cache, request, integrity);
-      if (cached) {
-        event.waitUntil(refresh.catch(() => undefined));
-        return cached;
-      }
-      try {
-        return await refresh;
-      } catch {
-        return integrityErrorResponse();
-      }
-    })());
-    return;
-  }
+  if (url.origin !== self.location.origin) return;
 
   event.respondWith((async () => {
     const cacheKey = canonicalRequest(request);
-    const integrity = vendoredIntegrity.get(cacheKey.url);
-    if (integrity) {
-      const cache = await cacheFor(cacheKey);
-      try {
-        return await fetchVerified(cache, cacheKey, integrity);
-      } catch (error) {
-        if (error instanceof IntegrityError) return integrityErrorResponse();
-        const cached = await verifiedCached(cache, cacheKey, integrity);
-        return cached || integrityErrorResponse();
-      }
-    }
     try {
       const response = await fetch(request);
       if (request.mode === 'navigate' && response.status === 404) {
@@ -303,7 +240,15 @@ self.addEventListener('fetch', (event) => {
         const fallback = await caches.match(new URL('./index.html', self.registration.scope));
         if (fallback) return fallback;
       }
-      return diagnosticErrorResponse('SWN001', '오프라인 캐시에서 요청한 자산을 찾지 못했습니다.', 503);
+      return new Response('오프라인 캐시에서 요청한 자산을 찾지 못했습니다. (SWN001) 새로고침 후 다시 시도하세요.', {
+        status: 503,
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'Access-Control-Allow-Origin': '*',
+          'X-WTools-Error': 'SWN001',
+        },
+      });
     }
   })());
 });

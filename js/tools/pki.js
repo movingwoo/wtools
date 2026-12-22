@@ -1,7 +1,8 @@
 // 공개키 / 인증서
-import { tool, makeIO, h, kvTable, strToBytes, bytesToHex, hexToBytes, bytesToStr, bytesToB64, b64ToBytes, concatBytes, loadScript, LIB, requireFeature, download } from '../core.js';
+import { tool, makeIO, h, kvTable, strToBytes, bytesToHex, hexToBytes, bytesToStr, bytesToB64, b64ToBytes, requireFeature, download } from '../core.js';
 
-import { runPki, digestBytes } from '../lib/crypto/worker-client.js';
+import { edDer, readEdDer } from '../lib/crypto/ed-keys.js';
+import { runCrypto, runPki, digestBytes } from '../lib/crypto/worker-client.js';
 
 const CAT = '공개키 / 인증서';
 
@@ -416,9 +417,6 @@ tool({
    변환은 WebCrypto의 import/export로 하고, Ed25519(OKP)만 직접 처리한다.
    Ed25519 WebCrypto는 이 프로젝트의 브라우저 기준선보다 한참 최신에야 들어왔는데,
    키 DER은 길이가 고정이라 접두사를 붙였다 떼는 것으로 충분하다 (RFC 8410). */
-const ED_SPKI_PREFIX = hexToBytes('302a300506032b6570032100');
-const ED_PKCS8_PREFIX = hexToBytes('302e020100300506032b657004220420');
-
 // core.js의 b64ToBytes는 -_ 를 +/ 로 바꿔 주므로 base64url을 그대로 넘겨도 된다.
 const bytesToB64url = (bytes) => bytesToB64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const pemWrap = (label, bytes) =>
@@ -453,26 +451,6 @@ async function jwkThumbprint(jwk) {
   return bytesToB64url(new Uint8Array(await crypto.subtle.digest('SHA-256', strToBytes(canonical))));
 }
 
-function okpToPem(jwk) {
-  if (jwk.crv !== 'Ed25519') throw new Error(`지원하지 않는 OKP 곡선입니다: ${jwk.crv} (Ed25519만 지원)`);
-  if (jwk.d) {
-    const seed = b64ToBytes(jwk.d);
-    if (seed.length !== 32) throw new Error('Ed25519 개인키(d)는 32바이트여야 합니다.');
-    return { label: 'PRIVATE KEY', pem: pemWrap('PRIVATE KEY', concatBytes(ED_PKCS8_PREFIX, seed)) };
-  }
-  const pub = b64ToBytes(jwk.x || '');
-  if (pub.length !== 32) throw new Error('Ed25519 공개키(x)는 32바이트여야 합니다.');
-  return { label: 'PUBLIC KEY', pem: pemWrap('PUBLIC KEY', concatBytes(ED_SPKI_PREFIX, pub)) };
-}
-function pemToOkp(der, isPrivate) {
-  const prefix = isPrivate ? ED_PKCS8_PREFIX : ED_SPKI_PREFIX;
-  if (der.length !== prefix.length + 32 || prefix.some((b, i) => der[i] !== b)) return null;
-  const raw = der.slice(prefix.length);
-  return isPrivate
-    ? { kty: 'OKP', crv: 'Ed25519', d: bytesToB64url(raw), x: null }
-    : { kty: 'OKP', crv: 'Ed25519', x: bytesToB64url(raw) };
-}
-
 tool({
   id: 'jwk-pem', cat: CAT, name: 'JWK ↔ PEM 변환',
   desc: 'JWK(JSON Web Key)와 PEM(SPKI/PKCS#8)을 서로 변환하고 RFC 7638 지문(kid)을 계산합니다.',
@@ -494,7 +472,8 @@ tool({
         when: ({ result }) => !!result?.querySelector?.('[data-transfer-key]'),
         value: ({ result }) => result.querySelector('[data-transfer-key]')?.textContent || '',
       },
-      async process(text, o, action) {
+      cancelable: true, retryable: true,
+      async process(text, o, action, signal) {
         const trimmed = text.trim();
         if (!trimmed) return '';
         requireFeature('webcrypto', globalThis.crypto?.subtle);
@@ -502,20 +481,32 @@ tool({
         if (action === 'toPem') {
           let jwk;
           try { jwk = JSON.parse(trimmed); } catch { throw new Error('JWK는 올바른 JSON이어야 합니다.'); }
+          if (!jwk || typeof jwk !== 'object') throw new Error('JWK 객체를 입력하세요.');
           if (jwk.keys) throw new Error('JWK Set(keys 배열)이 아니라 키 하나를 입력하세요.');
           if (!jwk.kty) throw new Error('JWK에 "kty" 항목이 없습니다.');
-          let label, pem;
-          if (jwk.kty === 'OKP') ({ label, pem } = okpToPem(jwk));
-          else {
-            const isPrivate = jwk.d != null;
+          const isPrivate = jwk.d != null;
+          const label = isPrivate ? 'PRIVATE KEY' : 'PUBLIC KEY';
+          let der;
+          if (jwk.kty === 'OKP') {
+            if (jwk.crv !== 'Ed25519') throw new Error('OKP 키는 Ed25519 곡선만 지원합니다.');
+            const value = isPrivate ? jwk.d : jwk.x;
+            const raw = typeof value === 'string' && value.length === 43 && b64ToBytes(value);
+            if (!raw || bytesToB64url(raw) !== value) throw new Error('Ed25519 키는 32바이트의 Base64url 값이어야 합니다.');
+            der = edDer(raw, isPrivate);
+            if (isPrivate) {
+              const x = bytesToB64url(await runCrypto('ed-public', { key: raw }, signal));
+              if (jwk.x != null && jwk.x !== x) throw new Error('Ed25519 공개키(x)와 개인키(d)가 일치하지 않습니다.');
+              jwk.x = x;
+            }
+          } else {
             const format = isPrivate ? 'pkcs8' : 'spki';
-            label = isPrivate ? 'PRIVATE KEY' : 'PUBLIC KEY';
             const algorithm = jwk.kty === 'EC'
               ? { name: 'ECDSA', namedCurve: jwk.crv }
               : { name: jwk.alg === 'RSA-OAEP' ? 'RSA-OAEP' : jwk.alg?.startsWith('PS') ? 'RSA-PSS' : 'RSASSA-PKCS1-v1_5', hash: `SHA-${jwk.alg?.slice(2) || '256'}` };
             const key = await crypto.subtle.importKey('jwk', jwk, algorithm, true, USAGES[algorithm.name][format]);
-            pem = pemWrap(label, new Uint8Array(await crypto.subtle.exportKey(format, key)));
+            der = new Uint8Array(await crypto.subtle.exportKey(format, key));
           }
+          const pem = pemWrap(label, der);
           return h('div', null,
             kvTable([['키 종류', `${jwk.kty}${jwk.crv ? ' / ' + jwk.crv : ''}`], ['PEM 종류', label], ['지문 (kid)', await jwkThumbprint(jwk)]]),
             h('h3', null, 'PEM'), h('pre', { class: 'out-html', 'data-transfer-key': true }, pem));
@@ -532,15 +523,13 @@ tool({
         const format = isPrivate ? 'pkcs8' : 'spki';
         const der = b64ToBytes(trimmed.replace(/-----[^-]+-----/g, ''));
 
-        const okp = pemToOkp(der, isPrivate);
+        const raw = readEdDer(der, isPrivate);
         let jwk = null;
-        if (okp) {
-          jwk = okp;
+        if (raw) {
           // PKCS#8에는 공개키가 없다. 시드에서 다시 계산해야 x를 채울 수 있다.
-          if (isPrivate) {
-            await loadScript(LIB.tweetnacl);
-            jwk.x = bytesToB64url(nacl.sign.keyPair.fromSeed(b64ToBytes(jwk.d)).publicKey);
-          }
+          const pub = isPrivate ? await runCrypto('ed-public', { key: raw }, signal) : raw;
+          jwk = { kty: 'OKP', crv: 'Ed25519', x: bytesToB64url(pub) };
+          if (isPrivate) jwk.d = bytesToB64url(raw);
         } else {
           const errors = [];
           for (const algorithm of IMPORT_CANDIDATES) {

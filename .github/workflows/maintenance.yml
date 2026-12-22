@@ -108,7 +108,6 @@ jobs:
       - name: Verify dependency pins and browser baseline
         if: ${{ always() }}
         run: |
-          python3 scripts/vendor_dependencies.py --check
           python3 scripts/generate_emoji_data.py --check
           python3 scripts/validate_static.py
           python3 -m unittest discover -s scripts -p 'test_*.py'
@@ -121,7 +120,7 @@ jobs:
           echo '## 월간 품질·보안 점검' >> "$GITHUB_STEP_SUMMARY"
           echo '- npm·OSV·GitHub Advisory, 고정 자산 원본 해시, UA·IANA·CommonMark·GFM·YAML 1.2·TOML 1.0·RFC 9535 JSONPath·JMESPath 1.0·JSON Schema 공식 suite·WHATWG 압축 표준·WPT·RFC 1950/1951/1952/7932/9841·Brotli RFC 관계/릴리즈/보안 공지·ZIP APPNOTE·Zstandard RFC 8878/9659 본문/정오표/후속 RFC·Zstandard/LZ4 릴리즈/변경 이력/보안 공지·LZ4 프레임/블록·Bzip2 매뉴얼/랜덤화 표/배포/변경 이력/개발 메일·LZMA 규격·SDK/7-Zip 공지·XZ 형식 문서/보안 공지·구문 강조·코드 포매터 언어 프로필·브라우저 기준선을 확인했습니다.' >> "$GITHUB_STEP_SUMMARY"
           echo '- 브라우저에서 실행하는 공개 대표 벡터는 public-vectors 잡 결과를 확인하세요.' >> "$GITHUB_STEP_SUMMARY"
-          echo '- 실제 CDN 응답·CORS·SRI와 운영 헤더 검사는 nightly 워크플로 결과를 함께 확인하세요.' >> "$GITHUB_STEP_SUMMARY"
+          echo '- 운영 헤더 검사는 nightly 워크플로 결과를 함께 확인하세요.' >> "$GITHUB_STEP_SUMMARY"
 
   # 브라우저 바이너리는 validate 워크플로와 같은 digest 고정 Playwright 이미지에서만 온다.
   # 러너에 직접 설치하지 않으므로 이 잡은 컨테이너 안에서 돌아야 한다.
@@ -146,16 +145,6 @@ jobs:
       - name: Install test dependencies
         working-directory: tests
         run: npm ci --no-audit --no-fund
-
-      # 월간 전용 키로 저장하고, 없으면 PR CI가 남긴 캐시를 복원해 외부 CDN 요청을 줄인다.
-      - name: Restore CDN library cache
-        uses: actions/cache@v6
-        with:
-          path: tests/.lib-cache
-          key: cdn-libs-monthly-${{ hashFiles('js/**/*.js', 'index.html') }}
-          restore-keys: |
-            cdn-libs-monthly-
-            cdn-libs-
 
       - name: Run representative public vectors
         working-directory: tests

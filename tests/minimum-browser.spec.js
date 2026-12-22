@@ -177,3 +177,20 @@ test('구형 기준 엔진에서 자체 BLAKE·xxHash와 Argon2 Worker를 실행
   expect(result).toEqual(['70ab40eda5eeffb135a717da0e93105247eb379e241511deb3475c33843b2992',
     'a13aef1444e657458af97d207880c972', true, [0, 1, 255], '한글🤎']);
 });
+
+test('구형 기준 엔진에서 Ed25519와 OpenPGP v4 Worker를 실행한다', async ({ page }) => {
+  await page.goto('/');
+  const actual = await page.evaluate(async () => {
+    const { runCrypto } = await import('/js/lib/crypto/worker-client.js');
+    const { equal } = await import('/js/lib/crypto/bytes.js');
+    const { seed, publicKey } = await runCrypto('ed-gen', {});
+    const data = new TextEncoder().encode('한글');
+    const signature = await runCrypto('ed-sign', { key: seed, data });
+    const verified = await runCrypto('ed-verify', { key: publicKey, data, signature });
+    const restored = await runCrypto('ed-public', { key: seed });
+    const keys = await runCrypto('pgp-gen', { type: 'ecc', text: '테스트 <test@example.org>', pass: '' });
+    const text = await runCrypto('pgp-enc', { key: keys.publicKey, text: '비밀 메시지' });
+    return [verified, equal(publicKey, restored), await runCrypto('pgp-dec', { key: keys.privateKey, text })];
+  });
+  expect(actual).toEqual([true, true, '비밀 메시지']);
+});

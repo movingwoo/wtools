@@ -1,18 +1,14 @@
 # Dependency Update Checklist
 
-When upgrading an external library or test runner, complete the following items in the same change:
+The site runs without external runtime packages. To update a test dependency, complete these steps together.
 
-- Update the npm package name, pinned version, license, review date, and SRI or local SHA-384 in
-  `js/dependencies.js`.
-- Update the SRI and CSP origins in `index.html`, the cache key in `tests/cdn-cache.js`, and the app shell in `sw.js`.
-- For locally pinned assets, verify the upstream and transformed hashes with
-  `python3 scripts/vendor_dependencies.py --check`.
+- Update the pinned version, license, review date, npm URL and SHA-512 in
+  `js/dependencies.js` and `tests/package*.json`.
 - For Playwright, update `tests/package*.json`, the digest-pinned official container, and the
   `validate_static.py` allowlist together.
-- Run `npm audit --audit-level=high`, the complete Chromium suite, Firefox/WebKit smoke tests, and the live-CDN nightly check.
+- Run `npm audit --audit-level=high`, the complete Chromium suite and Firefox/WebKit smoke tests.
 - Confirm that the relevant published standard vectors and minimum-browser baseline remain valid.
-- Run `python3 scripts/audit_dependencies.py --fail-on-vulnerability` to compare every runtime,
-  vendored, and test pin with npm latest, OSV, and GitHub Global Security Advisories. Treat the
+- Run `python3 scripts/audit_dependencies.py --fail-on-vulnerability` to compare each test pin with npm latest, OSV, and GitHub Global Security Advisories. Treat the
   generated update list as a review queue; “no known advisories” is not a security guarantee.
 - Update `THIRD_PARTY_NOTICES.md` if the license changed.
 
@@ -21,8 +17,7 @@ runs only via `workflow_dispatch`. Select it in GitHub Actions and choose **Run 
 The review summarizes the security audit, available versions, pinned assets, browser baseline,
 and representative published vectors.
 
-The same workflow verifies that each registry `tools` list exactly matches its actual `LIB`, global,
-or `vendorUrl` consumers. Quarterly metadata lives in `tests/fixtures/user-agents.json`,
+Quarterly metadata lives in `tests/fixtures/user-agents.json`,
 `assets/data/network-reference.json`, and `scripts/ci-baseline-lock.json`; the monthly job fails when
 one of those reviews becomes older than 100 days. A release archive is published only after
 `scripts/check_workflow_freshness.py` finds a successful `compatibility.yml` run from the last eight days.
@@ -289,7 +284,13 @@ cost limits, test evidence and size measurements.
 ## First-party BLAKE, xxHash and Argon2
 
 The two tools that used hash-wasm 4.12.0 now load local JavaScript in module Workers.
-External cache v21 retires hash-wasm. Only TweetNaCl.js remains on the CDN, with
-OpenPGP.js distributed locally. The site no longer requires WebAssembly compilation
+External cache v21 retired hash-wasm. The site no longer requires WebAssembly compilation
 in its content security policy. See the [implementation notes](js/lib/crypto/modern.md)
 for parameters, verification, first-use sizes and rollback.
+
+## First-party Ed25519 and OpenPGP v4
+
+The four remaining consumers use WebCrypto and first-party modules. Activation removes all old
+external caches and superseded runtime caches. No CDN fixture or vendored executable remains.
+Nightly checks still verify production security headers. See the
+[implementation and interoperability notes](js/lib/pgp/pgp.md) for formats, limits and size measurements.

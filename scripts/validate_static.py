@@ -49,9 +49,7 @@ EXTERNAL_EXECUTABLE_CALL = re.compile(
 )
 SCRIPT_TAG_PATTERN = re.compile(r'<script\b([^>]*)>', re.IGNORECASE)
 HTML_ATTR_PATTERN = re.compile(r'([\w-]+)=["\']([^"\']*)["\']')
-DEPENDENCY_GLOBALS = {
-  'tweetnacl': ('nacl',),
-}
+DEPENDENCY_GLOBALS = {}
 
 
 class Validation:
@@ -499,13 +497,8 @@ def validate_dependencies(validation: Validation) -> set[Path]:
         )
 
   core = (ROOT / 'js' / 'core.js').read_text(encoding='utf-8')
-  worker = (ROOT / 'sw.js').read_text(encoding='utf-8')
   if "import './dependencies.js';" not in core:
     validation.error('js/core.js: dependency registry import is required')
-  if "importScripts('./js/dependencies.js');" not in worker:
-    validation.error('sw.js: dependency registry import is required')
-  if "importScripts('./js/sw-integrity.js');" not in worker:
-    validation.error('sw.js: shared integrity helper import is required')
 
   print(f'Validated {len(cdn)} CDN assets and {len(vendored)} vendored assets with SHA-384.')
   return paths
@@ -657,10 +650,10 @@ def validate_playwright_ci(validation: Validation) -> None:
   except OSError as error:
     validation.error(f'{nightly_path}: {error}')
   else:
-    if 'python3 scripts/check_cdn_dependencies.py' not in nightly:
-      validation.error(f'{nightly_path}: live CDN dependency check is required')
-    if re.search(r'\b(?:playwright|WTOOLS_LIVE_CDN)\b', nightly, re.IGNORECASE):
-      validation.error(f'{nightly_path}: browser regression tests do not belong in the nightly dependency check')
+    if 'python3 scripts/check_security_headers.py' not in nightly:
+      validation.error(f'{nightly_path}: production security header check is required')
+    if re.search(r'\bplaywright\b', nightly, re.IGNORECASE):
+      validation.error(f'{nightly_path}: browser regression tests do not belong in the nightly header check')
 
 
 def ambiguous_workflow_plain_values(source: str) -> list[int]:
@@ -708,7 +701,7 @@ def validate_app_shell(validation: Validation, vendored_paths: set[Path]) -> lis
     validation.error('sw.js: tool engines and large data must stay out of the shell precache')
   essential_shell = {'./', './index.html', './sw.js', './js/main.js', './js/core.js',
                      './js/theme.js', './js/dependencies.js', './js/tool-manifest.js',
-                     './js/sw-integrity.js', './js/runtime-cache.js', './js/lib/common/base64.js',
+                     './js/runtime-cache.js', './js/lib/common/base64.js',
                      './js/lib/common/runtime-resources.js', './css/style.css', './manifest.json'}
   for ref in sorted(essential_shell - set(shell_refs)):
     validation.error(f'sw.js: essential shell asset is missing: {ref}')

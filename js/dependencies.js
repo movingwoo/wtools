@@ -1,34 +1,7 @@
-// 실행 가능한 제3자 자산 등록부.
-// 브라우저 코드, 서비스 워커, scripts/validate_static.py가 이 파일을 함께 사용한다.
+// 테스트 의존성은 scripts/validate_static.py가 잠금 파일과 대조한다.
 globalThis.WTOOLS_DEPENDENCIES = {
-  "cdn": {
-    "tweetnacl": {
-      "package": "tweetnacl",
-      "version": "1.0.3",
-      "url": "https://cdn.jsdelivr.net/npm/tweetnacl@1.0.3/nacl-fast.min.js",
-      "integrity": "sha384-05+sicyRJQ56XpL4U9HJ8YbtSzFDvAg7apPKOGV6A0JsAJKFM68jp5oLnUjG5mEp",
-      "license": "Unlicense",
-      "kind": "script",
-      "tools": [
-        "js/tools/cryptotools.js",
-        "js/tools/pki.js"
-      ]
-    }
-  },
-  "vendored": {
-    "openpgp": {
-      "package": "openpgp",
-      "version": "5.11.3",
-      "path": "assets/vendor/openpgp-5.11.3.min.mjs",
-      "integrity": "sha384-NiknPeWCb1MqBPxyi4JE67L0QiTiFaVZi7scBC1HzhzZFTnG/e2TrY/qRScsXCQm",
-      "source": "https://cdn.jsdelivr.net/npm/openpgp@5.11.3/dist/openpgp.min.mjs",
-      "sourceIntegrity": "sha384-NiknPeWCb1MqBPxyi4JE67L0QiTiFaVZi7scBC1HzhzZFTnG/e2TrY/qRScsXCQm",
-      "license": "LGPL-3.0-or-later",
-      "tools": [
-        "js/tools/cryptotools.js"
-      ]
-    }
-  },
+  "cdn": {},
+  "vendored": {},
   "tests": {
     "playwright": {
       "package": "@playwright/test",

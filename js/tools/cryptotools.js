@@ -1,12 +1,13 @@
 // 암호화 / 복호화
 import {
   tool, makeIO, h, formLabel, kvTable, strToBytes, bytesToStr, bytesToHex, hexToBytes,
-  bytesToB64, b64ToBytes, concatBytes, decodeInput, encodeOutput, loadScript, loadModule,
-  vendorUrl, LIB, copyBtn, createAsyncRunner, requireFeature,
+  bytesToB64, b64ToBytes, concatBytes, decodeInput, encodeOutput,
+  copyBtn, createAsyncRunner, requireFeature,
 } from '../core.js';
 
 import { runPki, runCrypto, hmacBytes } from '../lib/crypto/worker-client.js';
-import { equal } from '../lib/crypto/bytes.js';
+import { edDer, readEdDer } from '../lib/crypto/ed-keys.js';
+import { equal, MAX_KEY_BYTES } from '../lib/crypto/bytes.js';
 
 const CAT = '암호화 / 복호화';
 let qrModule = null;
@@ -280,10 +281,6 @@ function pemUnwrap(text, label) {
   if (!block) throw new Error(`"${label}" PEM 블록을 찾을 수 없습니다.`);
   return b64ToBytes(block[1]);
 }
-// Ed25519 키의 DER은 길이가 고정이라 앞부분을 상수로 붙였다 떼면 된다 (RFC 8410).
-const ED_SPKI_PREFIX = hexToBytes('302a300506032b6570032100');
-const ED_PKCS8_PREFIX = hexToBytes('302e020100300506032b657004220420');
-
 const EC_CURVES = { 'P-256': 32, 'P-384': 48, 'P-521': 66 };
 
 /* WebCrypto는 ECDSA 서명을 r‖s를 이어 붙인 raw(IEEE P1363) 형식으로 내놓는데,
@@ -324,14 +321,13 @@ async function ecKeyPair(curve) {
     publicPem: pemWrap('PUBLIC KEY', new Uint8Array(await crypto.subtle.exportKey('spki', pair.publicKey))),
   };
 }
-async function edKeyPair() {
-  await loadScript(LIB.tweetnacl);
-  const pair = nacl.sign.keyPair();
-  const seed = pair.secretKey.slice(0, 32); // tweetnacl의 secretKey는 seed(32) + 공개키(32)
+async function edKeyPair(signal) {
+  // tweetnacl의 secretKey는 seed(32) + 공개키(32)였고 PKCS#8에는 시드만 넣는다.
+  const { seed, publicKey } = await runCrypto('ed-gen', {}, signal);
   return {
-    privatePem: pemWrap('PRIVATE KEY', concatBytes(ED_PKCS8_PREFIX, seed)),
-    publicPem: pemWrap('PUBLIC KEY', concatBytes(ED_SPKI_PREFIX, pair.publicKey)),
-    publicHex: bytesToHex(pair.publicKey),
+    privatePem: pemWrap('PRIVATE KEY', edDer(seed, true)),
+    publicPem: pemWrap('PUBLIC KEY', edDer(publicKey, false)),
+    publicHex: bytesToHex(publicKey),
   };
 }
 
@@ -348,8 +344,9 @@ tool({
       options: [{ id: 'alg', label: '알고리즘', type: 'select', values: ALGS }],
       actions: [{ id: 'gen', label: '키 페어 생성' }],
       outputHTML: true,
-      async process(_, o) {
-        const keys = o.alg === 'Ed25519' ? await edKeyPair() : await ecKeyPair(o.alg);
+      cancelable: o => o.alg === 'Ed25519', retryable: true,
+      async process(_, o, action, signal) {
+        const keys = o.alg === 'Ed25519' ? await edKeyPair(signal) : await ecKeyPair(o.alg);
         return kvTable([
           ['알고리즘', o.alg],
           ['개인키 (PKCS#8 PEM)', keys.privatePem],
@@ -375,22 +372,21 @@ tool({
       ],
       actions: [{ id: 'sign', label: '서명' }, { id: 'verify', label: '검증' }],
       autorun: false, outputRows: 4,
-      async process(v, o, action) {
+      cancelable: o => o.alg === 'Ed25519', retryable: true,
+      async process(v, o, action, signal) {
         const message = strToBytes(v.message);
         if (!v.key.trim()) throw new Error('키 PEM을 입력하세요.');
 
         if (o.alg === 'Ed25519') {
-          await loadScript(LIB.tweetnacl);
-          if (action === 'sign') {
-            const pkcs8 = pemUnwrap(v.key, 'PRIVATE KEY');
-            if (pkcs8.length !== ED_PKCS8_PREFIX.length + 32) throw new Error('Ed25519 개인키 PEM이 아닙니다.');
-            const pair = nacl.sign.keyPair.fromSeed(pkcs8.slice(ED_PKCS8_PREFIX.length));
-            return encodeOutput(nacl.sign.detached(message, pair.secretKey), o.ofmt);
-          }
-          const spki = pemUnwrap(v.key, 'PUBLIC KEY');
-          if (spki.length !== ED_SPKI_PREFIX.length + 32) throw new Error('Ed25519 공개키 PEM이 아닙니다.');
+          if (v.key.length > MAX_KEY_BYTES || (action === 'verify' && v.signature.length > MAX_KEY_BYTES))
+            throw new Error('Ed25519 키와 서명 입력은 각각 최대 64 KiB입니다.');
+          const signing = action === 'sign';
+          const key = readEdDer(pemUnwrap(v.key, signing ? 'PRIVATE KEY' : 'PUBLIC KEY'), signing);
+          if (!key) throw new Error(signing ? 'Ed25519 개인키 PEM이 아닙니다.' : 'Ed25519 공개키 PEM이 아닙니다.');
+          if (signing) return encodeOutput(await runCrypto('ed-sign', { key, data: message }, signal), o.ofmt);
+          if (!v.signature.trim()) throw new Error('검증할 서명을 입력하세요.');
           const signature = decodeInput(v.signature.trim(), o.ofmt);
-          return nacl.sign.detached.verify(message, signature, spki.slice(ED_SPKI_PREFIX.length))
+          return await runCrypto('ed-verify', { key, data: message, signature }, signal)
             ? '✔ 서명이 유효합니다.' : '✘ 서명이 올바르지 않습니다.';
         }
 
@@ -551,7 +547,7 @@ tool({
   },
 });
 
-/* ---------- RSA / PGP (WebCrypto / OpenPGP.js) ---------- */
+/* ---------- RSA / PGP (WebCrypto / OpenPGP.js 호환 v4) ---------- */
 tool({
   id: 'rsa-keygen', cat: CAT, name: 'RSA 키페어 생성',
   desc: 'RSA 개인키/공개키 페어를 PEM 형식으로 생성합니다.',
@@ -646,15 +642,11 @@ tool({
   },
 });
 
-/* ---------- PGP (OpenPGP.js) ---------- */
-async function pgp() {
-  return loadModule(vendorUrl('openpgp'));
-}
-
+/* ---------- PGP (OpenPGP.js 호환 v4) ---------- */
 tool({
   id: 'pgp-keygen', cat: CAT, name: 'PGP 키 생성',
   desc: '이름·이메일로 PGP 키페어를 생성합니다.',
-  keywords: 'pgp gpg key generate',
+  keywords: 'pgp gpg key generate openpgp curve25519 rsa 4096 ascii armor 패스프레이즈',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: '이름 <이메일>', rows: 1, value: '홍길동 <hong@example.com>' }],
@@ -663,18 +655,12 @@ tool({
         { id: 'pass', label: '패스프레이즈(선택)', type: 'password', size: 140 },
       ],
       actions: [{ id: 'gen', label: '키 생성' }],
-      autorun: false, outputRows: 14,
-      async process(text, o) {
-        const m = text.match(/^(.*?)\s*<([^>]+)>/);
-        const openpgp = await pgp();
-        const { privateKey, publicKey } = await openpgp.generateKey({
-          type: o.type === 'rsa' ? 'rsa' : 'ecc',
-          curve: 'curve25519', rsaBits: 4096,
-          userIDs: [{ name: (m ? m[1] : text).trim(), email: m ? m[2] : '' }],
-          passphrase: o.pass || undefined,
-        });
+      autorun: false, cancelable: true, retryable: true, outputRows: 14,
+      async process(text, o, action, signal) {
+        const { publicKey, privateKey } = await runCrypto('pgp-gen', { text, type: o.type, pass: o.pass }, signal);
         return publicKey + '\n' + privateKey;
       },
+      note: '기존 키와 호환되는 OpenPGP v4 형식입니다. 패스프레이즈를 비우면 개인키가 암호화되지 않습니다.',
     });
   },
 });
@@ -682,7 +668,7 @@ tool({
 tool({
   id: 'pgp-crypt', cat: CAT, name: 'PGP 암호화/복호화',
   desc: '공개키로 메시지를 암호화하거나 개인키로 복호화합니다.',
-  keywords: 'pgp gpg encrypt decrypt',
+  keywords: 'pgp gpg encrypt decrypt openpgp curve25519 rsa ascii armor',
   render(root) {
     makeIO(root, {
       inputs: [
@@ -691,19 +677,13 @@ tool({
       ],
       options: [{ id: 'pass', label: '개인키 패스프레이즈', type: 'password', size: 140 }],
       actions: [{ id: 'enc', label: '암호화' }, { id: 'dec', label: '복호화' }],
-      autorun: false, outputRows: 10,
-      async process(v, o, action) {
-        const openpgp = await pgp();
-        if (action === 'enc') {
-          const publicKey = await openpgp.readKey({ armoredKey: v.key });
-          return openpgp.encrypt({ message: await openpgp.createMessage({ text: v.text }), encryptionKeys: publicKey });
-        }
-        let privateKey = await openpgp.readPrivateKey({ armoredKey: v.key });
-        if (!privateKey.isDecrypted()) privateKey = await openpgp.decryptKey({ privateKey, passphrase: o.pass });
-        const message = await openpgp.readMessage({ armoredMessage: v.text });
-        const { data } = await openpgp.decrypt({ message, decryptionKeys: privateKey });
-        return data;
+      autorun: false, cancelable: true, retryable: true, outputRows: 10,
+      process(v, o, action, signal) {
+        const payload = { text: v.text, key: v.key };
+        if (action === 'dec') payload.pass = o.pass;
+        return runCrypto('pgp-' + action, payload, signal);
       },
+      note: 'OpenPGP v4의 Curve25519·RSA 키와 ASCII Armor를 지원합니다. 평문은 줄바꿈 변환 후 UTF-8 기준 최대 16 MiB입니다. 복호화 시 발신자 서명은 확인하지 않습니다.',
     });
   },
 });

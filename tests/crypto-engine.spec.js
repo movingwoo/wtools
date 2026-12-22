@@ -1,6 +1,6 @@
 // Standards, independent oracles, resource limits and misuse tests for the crypto replacement.
 import { readFileSync } from 'node:fs';
-import { createHash, createHmac, createCipheriv } from 'node:crypto';
+import { createHash, createHmac, createCipheriv, createDecipheriv } from 'node:crypto';
 import { test, expect, openTool, ioSection, fillInputs, clickAction, setOption } from './helpers.js';
 
 const compatibility = JSON.parse(readFileSync(new URL('./crypto-compat-vectors.json', import.meta.url), 'utf8'));
@@ -505,4 +505,139 @@ test('crypto: large modern hash Worker can be cancelled and retried without deta
     return [cancelled, limited, data.length, data[0], key[31], progress > 0, messages, rows.length];
   });
   expect(result).toEqual([true, true, 16777216, 42, 7, true, [12, 25, 37, 50, 62, 75, 87, 100], 8]);
+});
+
+test('Ed25519 RFC 8032, X25519 RFC 7748, WebCrypto와 자체 구현', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    const { edGenerate, edPublic, edSign, edVerify, x25519 } = await import('/js/lib/crypto/curve25519.js');
+    const { hex, unhex, equal } = await import('/js/lib/crypto/bytes.js');
+    const publicKey = unhex('d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a');
+    const signature = unhex('e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155'
+      + '5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b');
+    const input = new Uint8Array();
+    const u = new Uint8Array(32);
+    u[0] = 9;
+    const pair = await edGenerate();
+    const expected = await edSign(pair.seed, input);
+    const results = [];
+    for (const fallback of [false, true]) {
+      if (fallback) Object.defineProperty(crypto, 'subtle', { configurable: true, value: undefined });
+      const signed = await edSign(pair.seed, input);
+      const altered = signature.slice();
+      altered[63] = 255;
+      results.push([
+        await edVerify(publicKey, signature, input),
+        await edVerify(publicKey, signature, u),
+        await edVerify(publicKey, altered, input),
+        await edVerify(new Uint8Array(32), signature, input),
+        equal(signed, expected), equal(await edPublic(pair.seed), pair.publicKey),
+        hex(await x25519(u, u)),
+      ]);
+    }
+    return results;
+  });
+  for (const row of result) expect(row).toEqual([true, false, false, false, true, true,
+    '422c8e7a6227d7bca1350b3e2bb7279f7897b87bb6854b783c60e80311ae3079']);
+});
+
+test('OpenPGP RFC 3394 키 래핑, CRC-24, S2K와 AES-CFB를 Node로 교차 검증한다', async ({ page }) => {
+  await page.goto('/');
+  const expectedKey = createHash('sha256').update(Buffer.alloc(65536, Buffer.from('12345678비밀번호'))).digest();
+  const actual = await page.evaluate(async () => {
+    const { keyWrap, s2k, seal } = await import('/js/lib/pgp/symmetric.js');
+    const { crc24, utf8 } = await import('/js/lib/pgp/packets.js');
+    const { hex, unhex } = await import('/js/lib/crypto/bytes.js');
+    const kek = unhex('000102030405060708090a0b0c0d0e0f');
+    const data = unhex('00112233445566778899aabbccddeeff');
+    const wrapped = keyWrap(kek, data), restored = keyWrap(kek, wrapped, true);
+    const key = await s2k('비밀번호', 3, 8, utf8('12345678'), 96, 32);
+    const sealed = await seal(data, key);
+    return { wrapped: hex(wrapped), restored: hex(restored), crc: hex(crc24(utf8('123456789'))),
+      derived: hex(key), encrypted: hex(sealed) };
+  });
+  expect(actual.wrapped).toBe('1fa68b0a8112b447aef34bd8fb5a7b829d3e862371d2cfe5');
+  expect(actual.restored).toBe('00112233445566778899aabbccddeeff');
+  expect(actual.crc).toBe('21cf02');
+  expect(actual.derived).toBe(expectedKey.toString('hex'));
+  const encrypted = Buffer.from(actual.encrypted, 'hex');
+  expect(encrypted[0]).toBe(1);
+  const decipher = createDecipheriv('aes-256-cfb', expectedKey, Buffer.alloc(16));
+  const plain = Buffer.concat([decipher.update(encrypted.subarray(1)), decipher.final()]);
+  expect(plain.subarray(14, 16)).toEqual(plain.subarray(16, 18));
+  expect(plain.subarray(18, -20).toString('hex')).toBe(actual.restored + 'd314');
+  expect(plain.subarray(-20)).toEqual(createHash('sha1').update(plain.subarray(0, -20)).digest());
+});
+
+test('OpenPGP 위조 키·메시지, 초과 길이, 잘린 패킷과 잘못된 키를 거부한다', async ({ page }) => {
+  await page.goto('/');
+  const errors = await page.evaluate(async () => {
+    const pgp = await import('/js/lib/pgp/openpgp.js');
+    const { armor, unarmor, packets, packet, MESSAGE_LIMIT, KEY_LIMIT } = await import('/js/lib/pgp/packets.js');
+    const { concat } = await import('/js/lib/crypto/bytes.js');
+    const { publicKey, privateKey } = await pgp.generate('테스트', 'ecc');
+    const text = '민감한 평문 🔐';
+    const encrypted = await pgp.encrypt(text, publicKey);
+    const other = await pgp.generate('다른 키', 'ecc');
+    const changePacket = (label, input, index) => {
+      const list = packets(unarmor(label, input));
+      const { body } = list[index];
+      body[body.length - 1] ^= 1;
+      return armor(label, concat(...list.map(({ tag, body }) => packet(tag, body))));
+    };
+    const badCrc = encrypted.replace(/\n=([A-Za-z0-9+/])/, (_, first) => '\n=' + (first === 'A' ? 'B' : 'A'));
+    const errors = [];
+    for (const action of [
+      () => pgp.encrypt(text, changePacket('PUBLIC KEY BLOCK', publicKey, 2)),
+      () => pgp.encrypt(text, changePacket('PUBLIC KEY BLOCK', publicKey, 4)),
+      () => pgp.decrypt(changePacket('MESSAGE', encrypted, 0), privateKey),
+      () => pgp.decrypt(changePacket('MESSAGE', encrypted, 1), privateKey),
+      () => pgp.decrypt(badCrc, privateKey),
+      () => pgp.decrypt(encrypted, other.privateKey),
+      () => pgp.decrypt(encrypted.slice(0, -10), privateKey),
+      () => pgp.encrypt('a'.repeat(MESSAGE_LIMIT + 1), publicKey),
+      () => pgp.encrypt(text, 'a'.repeat(KEY_LIMIT + 1)),
+      () => packets(Uint8Array.of(0xcb, 255, 255, 255, 255, 255, 0)),
+      () => pgp.encrypt(text, ''),
+      () => pgp.decrypt('', privateKey),
+    ]) {
+      try { await action(); errors.push(''); }
+      catch (error) { errors.push(error.message); }
+    }
+    return errors;
+  });
+  for (const message of errors) {
+    expect(message).toMatch(/[가-힣]/);
+    expect(message).not.toMatch(/민감한|BEGIN PGP|테스트/);
+  }
+  expect(errors[2]).toBe(errors[3]);
+  expect(errors[4]).toContain('체크섬');
+});
+
+test('OpenPGP 키 생성 취소·재시도·화면 이탈 시 Worker를 정리한다', async ({ page }) => {
+  await openTool(page, 'pgp-keygen');
+  await page.evaluate(() => {
+    const OriginalWorker = Worker;
+    globalThis.activeWorkers = 0;
+    globalThis.Worker = class extends OriginalWorker {
+      constructor(...args) { super(...args); globalThis.activeWorkers++; }
+      terminate() { globalThis.activeWorkers--; super.terminate(); }
+    };
+  });
+  const io = ioSection(page);
+  const count = () => page.evaluate(() => globalThis.activeWorkers);
+  await setOption(io, '알고리즘', 'rsa');
+  await clickAction(io, '키 생성');
+  await clickAction(io, '취소');
+  await expect(io.locator('textarea.out')).toHaveValue('작업이 취소되었습니다.');
+  expect(await count()).toBe(0);
+  await setOption(io, '알고리즘', 'ecc');
+  await clickAction(io, '키 생성');
+  await expect(io.locator('textarea.out')).toHaveValue(/END PGP PRIVATE KEY BLOCK/);
+  expect(await count()).toBe(0);
+  await setOption(io, '알고리즘', 'rsa');
+  await clickAction(io, '키 생성');
+  await expect.poll(count).toBe(1);
+  await page.evaluate(() => { location.hash = '#/'; });
+  await expect.poll(count).toBe(0);
 });

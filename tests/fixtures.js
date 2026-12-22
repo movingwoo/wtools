@@ -1,7 +1,7 @@
 // 테스트용 이미지·인증서 재료 생성기.
 // 바이너리 파일과 개인키를 저장소에 커밋하지 않도록, 필요한 재료를 테스트 실행 중에 만든다.
 import { execFileSync } from 'node:child_process';
-import { createPublicKey } from 'node:crypto';
+import { constants, createCipheriv, createHash, createPublicKey, generateKeyPairSync, publicEncrypt, randomBytes } from 'node:crypto';
 import { closeSync, openSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -619,4 +619,44 @@ export function rfc6238Secret(length) {
   const bytes = Buffer.from('1234567890'.repeat(7).slice(0, length));
   const bits = [...bytes].map((byte) => byte.toString(2).padStart(8, '0')).join('');
   return (bits.match(/.{1,5}/g) || []).map((part) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[parseInt(part.padEnd(5, '0'), 2)]).join('');
+}
+
+export function makeEd25519() {
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  return {
+    privatePem: privateKey.export({ format: 'pem', type: 'pkcs8' }).trim(),
+    publicPem: publicKey.export({ format: 'pem', type: 'spki' }).trim(),
+    jwk: privateKey.export({ format: 'jwk' }),
+  };
+}
+
+// Independent v3 RSA PKESK and v1 SEIPD writer for the small messages in the tool suite.
+// Reuse only the packet reader to find the exported recipient subkey.
+export async function makeRsaPgpMessage(armored, text, layers = 1) {
+  const { unarmor, packets, Reader } = await import('../js/lib/pgp/packets.js');
+  const { body } = packets(unarmor('PUBLIC KEY BLOCK', armored)).find(p => p.tag === 14);
+  const input = new Reader(body);
+  input.take(5);
+  if (input.byte() !== 1) throw new Error('RSA subkey expected');
+  const modulus = Buffer.from(input.mpi()), e = Buffer.from(input.mpi()).toString('base64url');
+  const key = createPublicKey({ format: 'jwk', key: { kty: 'RSA', n: modulus.toString('base64url'), e } });
+  if (key.asymmetricKeyDetails.modulusLength !== 4096) throw new Error('RSA 4096 expected');
+  const u16 = n => Buffer.from([n >> 8, n]);
+  const sha1 = buffer => createHash('sha1').update(buffer).digest();
+  const id = sha1(Buffer.concat([Buffer.of(0x99), u16(body.length), body])).subarray(-8);
+  const session = randomBytes(16);
+  const encrypted = publicEncrypt({ key, padding: constants.RSA_PKCS1_PADDING },
+    Buffer.concat([Buffer.of(7), session, u16(session.reduce((sum, b) => sum + b, 0))]));
+  const mpi = encrypted.subarray(encrypted.findIndex(byte => byte));
+  const bits = 8 * (mpi.length - 1) + 32 - Math.clz32(mpi[0]);
+  const oldPacket = (tag, data) => Buffer.concat([Buffer.of(0x81 | tag << 2), u16(data.length), data]);
+  const pkesk = oldPacket(1, Buffer.concat([Buffer.of(3), id, Buffer.of(1), u16(bits), mpi]));
+  let packet = oldPacket(11, Buffer.concat([Buffer.of(0x75, 0, 0, 0, 0, 0), Buffer.from(text)]));
+  for (let i = 0; i < layers; i++) packet = oldPacket(8, Buffer.concat([Buffer.of(2), zlib.deflateSync(packet)]));
+  const prefix = randomBytes(16);
+  const data = Buffer.concat([prefix, prefix.subarray(-2), packet, Buffer.of(0xd3, 0x14)]);
+  const cipher = createCipheriv('aes-128-cfb', session, Buffer.alloc(16));
+  const seipd = Buffer.concat([Buffer.of(1), cipher.update(data), cipher.update(sha1(data)), cipher.final()]);
+  const bytes = Buffer.concat([pkesk, Buffer.of(0xd2, seipd.length), seipd]);
+  return '-----BEGIN PGP MESSAGE-----\nVersion: Node\n\n' + bytes.toString('base64') + '\n-----END PGP MESSAGE-----';
 }

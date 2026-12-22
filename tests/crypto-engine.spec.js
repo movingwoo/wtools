@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { createHash, createHmac, createCipheriv, createDecipheriv } from 'node:crypto';
 import { test, expect, openTool, ioSection, fillInputs, clickAction, setOption } from './helpers.js';
+import { moduleTest } from './module-failure-fixture.js';
 
 const compatibility = JSON.parse(readFileSync(new URL('./crypto-compat-vectors.json', import.meta.url), 'utf8'));
 const pattern = (length, seed = length) => Uint8Array.from({ length }, (_, i) => (i * 29 + seed) & 255);
@@ -238,15 +239,13 @@ for (const id of ['des', 'tripledes', 'blowfish']) {
 
 test.describe('crypto: first engine load failure', () => {
   // Deliberately failed module fetch; UI must show Korean guidance and permit retry.
-  test.use({ allowConsoleErrors: ['Failed to load resource'] });
-  test('AES reports a Korean error and a fresh Worker retries successfully', async ({ page, browserName }) => {
-    test.skip(browserName !== 'chromium', 'Playwright routes do not intercept Worker module imports in these engines.');
+  moduleTest('AES reports a Korean error and a fresh Worker retries successfully', async ({ page, blockedImports }) => {
     await openTool(page, 'aes');
     const io = ioSection(page);
-    await page.route('**/js/lib/crypto/aes-envelope.js', (route) => route.abort());
+    blockedImports.add('/js/lib/crypto/aes-envelope.js');
     await clickAction(io, '암호화');
     await expect(io.locator('textarea.out')).toHaveValue('⚠ 암호 구현을 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요.');
-    await page.unroute('**/js/lib/crypto/aes-envelope.js');
+    blockedImports.delete('/js/lib/crypto/aes-envelope.js');
     await clickAction(io, '암호화');
     await expect(io.locator('textarea.out')).toHaveValue(/^[A-Za-z0-9+/=]+$/);
   });

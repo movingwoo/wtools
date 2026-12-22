@@ -101,8 +101,8 @@ function railFence(text, rails, decrypt) {
 
 tool({
   id: 'classic-cipher', cat: CAT, name: '고전 암호 (ROT13 / 카이사르 / 비제네르)',
-  desc: 'ROT13, ROT47, 카이사르, 아트바시, 비제네르, 레일 펜스 암호를 적용하거나 해독합니다.',
-  keywords: 'rot13 rot47 caesar shift atbash vigenere railfence classic cipher 시저 카이사르 고전암호 치환',
+  desc: 'ROT13·카이사르 등 고전 암호로 문장을 변환합니다.',
+  keywords: 'rot13 rot47 caesar shift atbash vigenere railfence classic cipher 시저 카이사르 고전암호 치환 아트바시 비제네르 레일 펜스',
   render(root) {
     makeIO(root, {
       inputs: [
@@ -136,7 +136,7 @@ tool({
           case 'rail': return railFence(v.text, Math.trunc(+o.rails), decrypt);
         }
       },
-      note: 'ROT13·ROT47·아트바시는 같은 연산을 두 번 하면 원문으로 돌아오므로 암호화와 복호화 결과가 같습니다. 어느 것도 실제 기밀 보호에는 쓸 수 없습니다.',
+      note: '학습용입니다. 기밀 보호에 사용하지 마세요. ROT13·ROT47·아트바시는 같은 연산으로 원문을 복원합니다.',
     });
   },
 });
@@ -144,8 +144,8 @@ tool({
 /* ---------- AES ---------- */
 tool({
   id: 'aes', cat: CAT, name: 'AES 암호화/복호화',
-  desc: 'AES-GCM 인증 암호화를 기본으로 제공하며 CBC/CTR 등 레거시 호환 모드도 지원합니다.',
-  keywords: 'aes gcm cbc ctr rijndael symmetric authenticated encrypt pbkdf2 openssl',
+  desc: '비밀번호나 키로 데이터를 암호화하고 복호화합니다.',
+  keywords: 'aes gcm cbc ctr rijndael symmetric authenticated encrypt pbkdf2 openssl 인증 암호화 레거시',
   render(root) {
     makeIO(root, {
       inputs: [
@@ -167,7 +167,7 @@ tool({
       process(v, o, action, signal) {
         return runCrypto('aes', { values: v, options: o, operation: action }, signal);
       },
-      note: '새 데이터에는 AES-GCM을 사용하세요. ‘자체 포함’ 결과는 복호화에 필요한 설정을 함께 저장합니다. ‘암호문만’은 직접 키와 IV가 필요합니다. CBC/CTR/CFB/OFB는 변조를 검증하지 못하고 ECB는 패턴을 숨기지 못합니다. 평문은 최대 16 MiB, 키·비밀번호는 최대 64 KiB이며 Worker 작업을 취소할 수 있습니다.',
+      note: '새 데이터에는 AES-GCM을 사용하세요. ‘자체 포함’은 설정도 저장하고 ‘암호문만’은 키와 IV가 필요합니다. CBC·CTR·CFB·OFB는 변조를 감지하지 못하며 ECB는 패턴을 노출합니다. 평문은 16 MiB, 키·비밀번호는 64 KiB까지입니다.',
     });
   },
 });
@@ -196,15 +196,15 @@ function symTool({ id, name, algo, keySizes, desc, keywords }) {
             throw new Error('DES/3DES/ECB 새 암호화는 안전하지 않습니다. 호환 목적이라면 “레거시 새 암호화 허용”을 먼저 선택하세요.');
           return runCrypto('legacy', { algorithm: algo, values: v, options: o, operation: action }, signal);
         },
-        note: '레거시 호환 전용입니다. 새 데이터 보호에는 인증 암호화인 AES-GCM을 사용하세요. 비밀번호 모드는 Base64·Hex 모두 salt를 보존하는 OpenSSL Salted__ 형식입니다. 이전 salt 없는 Hex 출력은 복원할 수 없습니다. 직접 키는 기존 4바이트 워드 해석을 유지하며 IV는 0입니다. 입력 최대 16 MiB, 키·비밀번호 최대 64 KiB. Worker 작업을 취소할 수 있습니다.',
+        note: '새 데이터에는 AES-GCM을 사용하세요. 비밀번호 방식은 salt를 함께 저장합니다. 예전의 salt 없는 Hex는 복원할 수 없습니다. 직접 키의 IV는 0입니다. 입력은 16 MiB, 키·비밀번호는 64 KiB까지입니다.',
       });
     },
   });
 }
 
-symTool({ id: 'des', name: 'DES 암호화/복호화', algo: 'DES', desc: 'DES 대칭키 암호화 (레거시, 보안 취약).', keywords: 'des symmetric' });
-symTool({ id: 'tripledes', name: 'Triple DES 암호화/복호화', algo: 'TripleDES', desc: '3DES 대칭키 암호화 (레거시, 새 데이터 보호에는 권장하지 않음).', keywords: '3des triple des' });
-symTool({ id: 'blowfish', name: 'Blowfish 암호화/복호화', algo: 'Blowfish', desc: 'Blowfish 대칭키 암호화 (레거시 호환용).', keywords: 'blowfish symmetric' });
+symTool({ id: 'des', name: 'DES 암호화/복호화', algo: 'DES', desc: '기존 DES 데이터와 호환할 때만 사용하세요.', keywords: 'des symmetric 레거시 대칭키' });
+symTool({ id: 'tripledes', name: 'Triple DES 암호화/복호화', algo: 'TripleDES', desc: '기존 3DES 데이터와 호환할 때만 사용하세요.', keywords: '3des triple des 레거시 대칭키' });
+symTool({ id: 'blowfish', name: 'Blowfish 암호화/복호화', algo: 'Blowfish', desc: '기존 Blowfish 데이터와 호환할 때만 사용하세요.', keywords: 'blowfish symmetric 레거시 대칭키' });
 
 /* ---------- XOR ---------- */
 function xorBytes(data, key) {
@@ -214,7 +214,7 @@ function xorBytes(data, key) {
 }
 tool({
   id: 'xor', cat: CAT, name: 'XOR 암호화',
-  desc: '반복 키 XOR 암호화/복호화를 수행합니다.',
+  desc: '반복 키로 XOR을 적용하거나 원문을 복원합니다.',
   keywords: 'xor cipher',
   render(root) {
     makeIO(root, {
@@ -240,7 +240,7 @@ tool({
 
 tool({
   id: 'xor-brute', cat: CAT, name: 'XOR 브루트포스',
-  desc: '단일 바이트 XOR로 암호화된 데이터를 모든 키(0~255)로 시도합니다.',
+  desc: '단일 바이트 XOR의 변환 결과를 비교합니다.',
   keywords: 'xor brute force crack single byte',
   render(root) {
     makeIO(root, {
@@ -333,8 +333,8 @@ async function edKeyPair(signal) {
 
 tool({
   id: 'ec-sign', cat: CAT, name: 'ECDSA / Ed25519 서명·검증',
-  desc: '타원곡선 키를 만들고 메시지에 서명하거나 서명을 검증합니다. P-256/384/521과 Ed25519를 지원합니다.',
-  keywords: 'ecdsa ed25519 elliptic curve sign verify keypair p256 p384 p521 eddsa 타원곡선 서명 검증',
+  desc: 'ECDSA·Ed25519 키를 만들고 메시지에 서명하거나 검증합니다.',
+  keywords: 'ecdsa ed25519 elliptic curve sign verify keypair p256 p384 p521 eddsa 타원곡선 서명 검증 P-256 P-384 P-521',
   render(root) {
     const ALGS = [['P-256', 'ECDSA P-256'], ['P-384', 'ECDSA P-384'], ['P-521', 'ECDSA P-521'], ['Ed25519', 'Ed25519']];
 
@@ -354,7 +354,7 @@ tool({
           ...(keys.publicHex ? [['공개키 (raw hex)', keys.publicHex]] : []),
         ]);
       },
-      note: '키는 브라우저에서만 생성되며 어디로도 전송되지 않습니다.',
+      note: '키는 브라우저에서만 생성됩니다. 개인키는 안전한 곳에 보관하세요.',
     });
 
     root.append(h('h3', { style: { marginTop: '30px' } }, '서명 / 검증'));
@@ -407,14 +407,14 @@ tool({
         return await crypto.subtle.verify(params, key, raw, message)
           ? '✔ 서명이 유효합니다.' : '✘ 서명이 올바르지 않습니다.';
       },
-      note: 'Ed25519는 해시·서명 형식 옵션을 쓰지 않습니다(항상 64바이트 raw 서명). ECDSA는 같은 키로 서명해도 매번 값이 달라지는 것이 정상입니다.',
+      note: 'Ed25519는 64바이트 raw 서명만 사용합니다. ECDSA 서명은 매번 달라질 수 있습니다.',
     });
   },
 });
 
 tool({
   id: 'password-hash', cat: CAT, name: '비밀번호 해시 생성 / 검증',
-  desc: 'Argon2, PBKDF2, bcrypt로 비밀번호 해시를 생성하고 검증합니다.',
+  desc: 'Argon2·PBKDF2·bcrypt로 비밀번호 해시를 만들고 검증합니다.',
   keywords: 'password hash pbkdf2 bcrypt argon2 argon2id salt verify 비밀번호 해시 검증',
   render(root) {
     const io = makeIO(root, {
@@ -450,7 +450,7 @@ tool({
           return result ? '✔ 비밀번호가 일치합니다.' : '✘ 비밀번호가 일치하지 않습니다.';
         } finally { key.fill(0); }
       },
-      note: '비밀번호와 해시는 브라우저 밖으로 전송되지 않습니다. 새로 만드는 서비스라면 Argon2id를, bcrypt를 쓴다면 Cost 10~12를 권장합니다. Argon2 생성 범위는 메모리 1~1024 MiB, 반복 1~20, 병렬 1~16입니다. 검증 시 해시에 기록된 설정을 사용하므로 오래 걸릴 수 있습니다.',
+      note: '비밀번호와 해시는 외부로 전송되지 않습니다. Argon2 생성 시 메모리 1~1024 MiB, 반복 1~20회, 병렬도 1~16을 지정하세요. 검증은 기존 해시의 설정에 따라 오래 걸릴 수 있습니다.',
     });
     const { password, encoded } = io.inputEls;
     const { alg, allowHighCost } = io.optEls;
@@ -491,8 +491,8 @@ async function hotp(secret, counter, digits, algorithm, signal) {
 
 tool({
   id: 'otp', cat: CAT, name: 'TOTP / HOTP 생성·검증',
-  desc: 'Base32 시크릿으로 일회용 인증 코드를 만들고 otpauth QR 코드를 생성합니다.',
-  keywords: 'totp hotp otp authenticator 2fa mfa qr one time password',
+  desc: '일회용 코드를 만들고 검증하거나 등록용 QR을 만듭니다.',
+  keywords: 'totp hotp otp authenticator 2fa mfa qr one time password Base32 otpauth 시크릿',
   render(root) {
     makeIO(root, {
       inputs: [
@@ -542,7 +542,7 @@ tool({
             h('div', { class: 'note' }, o.type === 'totp' ? `${amount || 30}초 주기 · 현재 남은 시간 ${amount - (Math.floor(Date.now() / 1000) % amount)}초` : `카운터 ${amount}`));
         } finally { secret.fill(0); }
       },
-      note: '시크릿은 외부로 전송되지 않습니다. TOTP 검증은 시계 오차를 고려해 앞뒤 한 주기를 허용합니다.',
+      note: '시크릿은 전송되지 않습니다. TOTP는 앞뒤 한 주기까지 허용합니다.',
     });
   },
 });
@@ -550,7 +550,7 @@ tool({
 /* ---------- RSA / PGP (WebCrypto / OpenPGP.js 호환 v4) ---------- */
 tool({
   id: 'rsa-keygen', cat: CAT, name: 'RSA 키페어 생성',
-  desc: 'RSA 개인키/공개키 페어를 PEM 형식으로 생성합니다.',
+  desc: 'RSA 개인키와 공개키를 PEM 형식으로 만듭니다.',
   keywords: 'rsa key pair generate pem',
   render(root) {
     const privTa = h('textarea', { class: 'mono', rows: 10, readonly: true });
@@ -595,7 +595,7 @@ async function importRsaOaepKey(pem, format, usage) {
 
 tool({
   id: 'rsa-crypt', cat: CAT, name: 'RSA 암호화/복호화·서명/검증',
-  desc: 'RSA 공개키로 암호화(OAEP), 개인키로 복호화하거나 서명/검증합니다.',
+  desc: 'RSA로 짧은 메시지를 암복호화하거나 서명을 만들고 검증합니다.',
   keywords: 'rsa oaep encrypt decrypt sign verify',
   render(root) {
     makeIO(root, {
@@ -612,7 +612,11 @@ tool({
         // 암호화/복호화는 WebCrypto RSA-OAEP(SHA-256) 사용
         if (action === 'enc') {
           const pub = await importRsaOaepKey(key, 'spki', 'encrypt');
-          const buf = await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, pub, strToBytes(v.text));
+          const bytes = strToBytes(v.text);
+          const maxBytes = Math.ceil(pub.algorithm.modulusLength / 8) - 2 * 32 - 2;
+          if (bytes.length > maxBytes)
+            throw new Error(`이 키로 암호화할 수 있는 평문은 UTF-8 기준 최대 ${maxBytes}바이트입니다.`);
+          const buf = await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, pub, bytes);
           return bytesToB64(new Uint8Array(buf));
         }
         if (action === 'dec') {
@@ -637,7 +641,7 @@ tool({
           return ok ? '✔ 서명이 유효합니다.' : '✘ 서명이 올바르지 않습니다.';
         }
       },
-      note: '암호화는 RSA-OAEP(SHA-256), 서명은 PKCS#1 v1.5입니다. 검증 시 입력 형식: 원문 다음 줄에 "---SIGNATURE---", 그 다음 줄에 Base64 서명.',
+      note: '암호화는 OAEP(SHA-256), 서명은 PKCS#1 v1.5를 사용합니다. 검증할 때 원문, ---SIGNATURE---, Base64 서명을 줄로 구분하세요.',
     });
   },
 });
@@ -645,7 +649,7 @@ tool({
 /* ---------- PGP (OpenPGP.js 호환 v4) ---------- */
 tool({
   id: 'pgp-keygen', cat: CAT, name: 'PGP 키 생성',
-  desc: '이름·이메일로 PGP 키페어를 생성합니다.',
+  desc: '이름과 이메일로 PGP 공개키와 개인키를 만듭니다.',
   keywords: 'pgp gpg key generate openpgp curve25519 rsa 4096 ascii armor 패스프레이즈',
   render(root) {
     makeIO(root, {
@@ -660,14 +664,14 @@ tool({
         const { publicKey, privateKey } = await runCrypto('pgp-gen', { text, type: o.type, pass: o.pass }, signal);
         return publicKey + '\n' + privateKey;
       },
-      note: '기존 키와 호환되는 OpenPGP v4 형식입니다. 패스프레이즈를 비우면 개인키가 암호화되지 않습니다.',
+      note: 'OpenPGP v4 키입니다. 패스프레이즈를 비우면 개인키가 암호화되지 않습니다.',
     });
   },
 });
 
 tool({
   id: 'pgp-crypt', cat: CAT, name: 'PGP 암호화/복호화',
-  desc: '공개키로 메시지를 암호화하거나 개인키로 복호화합니다.',
+  desc: 'PGP 공개키로 메시지를 암호화하고 개인키로 복호화합니다.',
   keywords: 'pgp gpg encrypt decrypt openpgp curve25519 rsa ascii armor',
   render(root) {
     makeIO(root, {
@@ -683,7 +687,7 @@ tool({
         if (action === 'dec') payload.pass = o.pass;
         return runCrypto('pgp-' + action, payload, signal);
       },
-      note: 'OpenPGP v4의 Curve25519·RSA 키와 ASCII Armor를 지원합니다. 평문은 줄바꿈 변환 후 UTF-8 기준 최대 16 MiB입니다. 복호화 시 발신자 서명은 확인하지 않습니다.',
+      note: 'OpenPGP v4의 Curve25519·RSA 키와 ASCII Armor를 사용하세요. 평문은 줄바꿈 변환 후 UTF-8 16 MiB까지입니다. 복호화해도 발신자 서명은 확인되지 않습니다.',
     });
   },
 });
@@ -766,7 +770,7 @@ function entropyAdvice(bits) {
 
 tool({
   id: 'token-gen', cat: CAT, name: '토큰 / 시크릿 생성기',
-  desc: '암호학적으로 안전한 랜덤 토큰을 생성합니다.',
+  desc: '무작위 토큰이나 단어로 된 패스프레이즈를 만듭니다.',
   keywords: 'token secret random password generate api key passphrase diceware entropy 패스프레이즈 엔트로피',
   render(root) {
     const entropyInfo = h('div', { class: 'note token-entropy', role: 'status', 'aria-live': 'polite' });

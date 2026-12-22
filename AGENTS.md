@@ -37,7 +37,7 @@ scripts/            Dependency-free repository and static-site validation script
 .github/workflows/  validate.yml on every PR and main push; nightly.yml once a day
 FEATURES.md         Feature inventory grouped by category
 README.md           User-facing project documentation
-DEVELOPMENT_GUIDE.md Code boundaries, size budgets, dependency replacement, and release rules
+DEVELOPMENT_GUIDE.md Tool registration, size budgets, verification, and release rules
 ```
 
 ## Running and Validation
@@ -60,6 +60,7 @@ npx playwright install chromium
 npx playwright test --project=chromium
 npx playwright install firefox webkit        # optional: add Firefox/WebKit smoke projects
 npx playwright test                          # Chromium full + Firefox/WebKit smoke
+npm run test:tools -- --workers=3             # all per-tool specs and coverage on all three engines
 npx playwright test --project=chromium tools/network.spec.js  # one module
 npx playwright test --project=chromium -g "subnet"            # by case name
 ```
@@ -70,7 +71,7 @@ The suite has two layers:
 
 - `smoke.spec.js` and `tools-render.spec.js` cover the app shell, routing, search, and that every registered tool renders without console errors.
 - `tests/tools/<module>.spec.js` covers the output each tool produces, one spec per `js/tools/` module.
-- Chromium runs the entire suite. Firefox and WebKit run `smoke.spec.js`, `tools-render.spec.js`, and `tools/media.spec.js` sequentially in the same containerized CI job. Use `--project=chromium` for the normal local fast path.
+- Chromium runs the entire suite. Firefox and WebKit run `smoke.spec.js`, `formatter-smoke.spec.js`, `crypto-engine.spec.js`, `tools-render.spec.js`, and `tools/media.spec.js` sequentially in the same containerized CI job. Use `--project=chromium` for the normal local fast path.
 
 Follow these conventions when adding cases:
 
@@ -119,7 +120,7 @@ tool({
 
 - Use a unique, stable, lowercase kebab-case `id`.
 - Set `cat` to an exact value from `categories` in `js/core.js`.
-- Add the category module import to `js/main.js` only when creating a new module. Registered tools automatically appear in routing, search, the sidebar, and the home page.
+- For a new module, add its basename to `scripts/generate_tool_manifest.mjs` and its path to `RUNTIME_ASSETS` in `sw.js`. Registered tools automatically appear in routing, search, the sidebar, and the home page.
 - Assume `render(root)` runs again each time the route opens. Keep state local to the render and clean up global listeners, timers, workers, and object URLs when necessary.
 
 Prefer shared APIs from `js/core.js` instead of duplicating them:
@@ -157,7 +158,7 @@ Prefer shared APIs from `js/core.js` instead of duplicating them:
 1. Locate the matching category module under `js/tools/`; create a new module only when no existing category fits.
 2. Register the tool with `tool(...)` and reuse `makeIO` or the shared DOM/helpers where appropriate.
 3. Confirm the category string exists in `js/core.js` and the tool ID is not already registered.
-4. Run `node scripts/generate_tool_manifest.mjs` so the tool metadata and module mapping stay current.
+4. Run `node scripts/generate_tool_manifest.mjs` and then `python3 scripts/update_cache_version.py` to refresh the tool metadata and cache revision.
 5. Update the corresponding category in `FEATURES.md`. Update `README.md` as well if the public overview, setup, or architecture changed.
 6. Add or update a case in `tests/tools/<module>.spec.js` that covers the new or changed behavior.
 7. Run the syntax check and perform relevant browser validation.

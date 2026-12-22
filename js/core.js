@@ -226,14 +226,14 @@ export function enhanceFileInputs(root) {
     },
     description,
     h('span', { class: 'file-drop-instruction' }, input.multiple
-      ? '파일을 여기에 끌어놓거나 이 영역에서 Ctrl/Cmd+V로 붙여넣으세요. 여러 파일을 받을 수 있습니다.'
-      : '파일을 여기에 끌어놓거나 이 영역에서 Ctrl/Cmd+V로 붙여넣으세요.'),
+      ? '파일을 여기에 끌어놓거나 Ctrl/Cmd+V로 붙여넣으세요. 여러 개도 가능합니다.'
+      : '파일을 여기에 끌어놓거나 Ctrl/Cmd+V로 붙여넣으세요.'),
     h('span', { class: 'file-drop-actions' }, browse, paste),
     budgetApprove,
     status,
     h('span', { class: 'file-drop-privacy' }, '파일 내용은 브라우저 밖으로 전송되지 않습니다.'),
     input.dataset.fileBudgetNote
-      ? h('span', { class: 'file-drop-budget-note' }, `이 도구의 예산 예외: ${input.dataset.fileBudgetNote}`)
+      ? h('span', { class: 'file-drop-budget-note' }, input.dataset.fileBudgetNote)
       : null);
 
     let approvedSignature = '';

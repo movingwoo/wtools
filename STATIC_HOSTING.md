@@ -1,35 +1,44 @@
 # W-Tools 정적 호스팅 안내
 
-이 파일이 포함된 ZIP은 W-Tools를 정적 웹 서버에서 실행하기 위한 릴리즈 묶음입니다.
-Windows, macOS, Linux와 관계없이 같은 파일을 사용할 수 있습니다.
+Windows, macOS, Linux에서 같은 ZIP을 사용할 수 있습니다. 소스 빌드나 패키지 설치는 필요 없습니다.
 
-## 로컬에서 실행
+## 1. ZIP 내려받기와 확인
 
-압축을 푼 디렉터리에서 다음 명령을 실행합니다.
+[릴리스 목록](https://github.com/movingwoo/wtools/releases)에서 같은 버전의 `wtools-vX.Y.Z-static.zip`과 `.zip.sha256` 파일을 한 폴더에 받으세요. 명령의 `vX.Y.Z`를 받은 버전으로 바꿉니다.
 
 ```bash
-python3 -m http.server 8000
+# macOS
+shasum -a 256 -c wtools-vX.Y.Z-static.zip.sha256
+
+# Linux
+sha256sum -c wtools-vX.Y.Z-static.zip.sha256
 ```
 
-브라우저에서 `http://localhost:8000`을 엽니다. ES 모듈과 브라우저 보안 정책 때문에
-`index.html`을 `file://` 주소로 직접 열면 정상적으로 동작하지 않습니다.
+Windows에서는 PowerShell로 계산한 해시와 `.sha256` 파일의 첫 번째 값을 비교하세요.
 
-## 웹 서버에 배포
+```powershell
+Get-FileHash .\wtools-vX.Y.Z-static.zip -Algorithm SHA256
+```
 
-압축을 푼 디렉터리의 내용을 정적 웹 서버의 원하는 경로에 그대로 올리면 됩니다.
-클립보드, 카메라, 서비스 워커와 PWA 기능을 사용하려면 `localhost` 또는 HTTPS로
-제공해야 합니다. 운영 환경의 보안 응답 헤더는 웹 서버나 호스팅 서비스에서 별도로
-설정해야 합니다.
+값이 일치하면 압축을 풉니다. `wtools-vX.Y.Z/` 안에 `index.html`, `js/`, `css/`, `assets/`, 서비스 워커와 [도구별 안내](FEATURES.md)가 있습니다.
 
-Ed25519·PGP와 해시 도구는 릴리즈에 포함된 JavaScript와 Worker, 브라우저 API를 사용합니다.
-외부 라이브러리를 내려받을 필요가 없습니다. WebCrypto를 사용하려면 HTTPS 또는 localhost에서 여세요.
-DNS over HTTPS 조회와 사용자가 선택한 인증서 온라인 검사(AIA·OCSP·CRL)는 인터넷 연결이 필요합니다.
-어떤 입력이 외부로 전송되는지는 해당 도구 화면에서 안내합니다.
+## 2. 내 컴퓨터에서 실행
 
-## 운영 보안 응답 헤더
+`index.html`이 있는 폴더에서 HTTP 서버를 시작하세요. ES 모듈은 `file://`로 직접 열면 정상 작동하지 않습니다.
 
-운영 HTML에는 다음 응답 헤더를 각각 한 번씩 설정하세요. 카메라를 `camera=()`로
-차단하면 QR/바코드 스캔이 동작하지 않습니다.
+```bash
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+[홈](http://localhost:8000/)에서 도구를 검색하고 [JSON 도구](http://localhost:8000/#/tool/json-format)를 새로고침해 보세요. 서버를 종료할 때는 터미널에서 `Ctrl+C`를 누릅니다.
+
+## 3. 웹 서버에 배포
+
+폴더 안의 파일을 경로 구조 그대로 올리세요. 자바스크립트 파일은 서버가 JavaScript MIME 유형으로 제공해야 합니다. 카메라, 클립보드, WebCrypto, 서비스 워커와 앱 설치 기능에는 HTTPS 또는 localhost를 사용하세요.
+
+### 응답 헤더
+
+운영 HTML 응답에 다음 헤더를 각각 한 번씩 설정하세요. QR·바코드 스캔에는 같은 출처의 카메라 사용 권한이 필요합니다.
 
 ```text
 Content-Security-Policy: frame-ancestors 'none'
@@ -38,31 +47,20 @@ Referrer-Policy: strict-origin-when-cross-origin
 Permissions-Policy: camera=(self), geolocation=(), microphone=(), payment=(), usb=()
 ```
 
-앱의 CSP는 같은 출처의 스크립트와 Worker만 허용합니다. 호스팅 서비스가 외부 분석 스크립트를
-삽입하면 브라우저가 이를 차단합니다. Cloudflare Web Analytics를 사용하는 경우에도 동일합니다.
-FIGlet 글꼴은 텍스트 파일로 읽으며 별도 웹 폰트가 필요 없습니다.
+앱은 같은 출처에서 스크립트와 Worker를 불러옵니다. 호스팅 서비스가 외부 분석 스크립트나 인라인 코드를 삽입하면 앱의 콘텐츠 보안 정책이 차단할 수 있습니다. 자동 삽입 설정을 확인하고 기존 정책은 유지하세요.
 
-Cloudflare JavaScript Detections는 HTML에 `/cdn-cgi/` 부트스트랩을 자동 삽입합니다.
-Free 플랜에서는 이 기능을 따로 끌 수 없으며 Bot Fight Mode를 꺼도 삽입될 수 있습니다.
-현재 meta CSP는 삽입된 인라인 부트스트랩을 차단하므로 Challenge Platform 스크립트가
-요청되거나 실행되지 않습니다. 콘솔의 CSP 차단 메시지를 없애려고 `unsafe-inline`을
-추가해서는 안 됩니다. 상위 플랜에서는 JavaScript Detections를 끌 수 있습니다.
-
-배포 뒤 저장소 루트에서 다음 명령으로 누락·중복·잘못된 값을 확인합니다.
+소스 저장소가 있다면 루트에서 주소를 바꿔 헤더 누락, 중복과 설정값을 검사할 수 있습니다. 검사 스크립트는 배포 ZIP에 포함되지 않습니다.
 
 ```bash
 python3 scripts/check_security_headers.py --url https://example.com/
 ```
 
-## 업데이트와 무결성 확인
+## 4. 업데이트와 오프라인 확인
 
-새 릴리즈로 갱신할 때는 실행 중인 디렉터리의 파일을 새 ZIP의 내용으로 모두 교체하세요.
-GitHub Release에 함께 첨부된 `.sha256` 파일로 다운로드한 ZIP의 SHA-256 체크섬을 확인할
-수 있습니다.
+1. 새 ZIP의 체크섬을 확인한 뒤 이전 배포 파일 전체를 새 버전으로 교체하세요.
+2. 온라인에서 홈과 도구 바로가기를 열고 새 버전이 적용됐는지 확인하세요. 이전 창이 남아 있다면 모두 닫고 다시 여세요.
+3. 버전이 바뀌면 이전 캐시가 삭제됩니다. 오프라인에서 사용할 작업을 온라인에서 한 번 실행한 뒤 연결을 끊고 다시 실행해 보세요.
 
-```bash
-shasum -a 256 -c wtools-vX.Y.Z-static.zip.sha256
-```
+DNS over HTTPS와 인증서 온라인 확인(AIA·OCSP·CRL)에는 인터넷 연결이 필요합니다. [사용법과 외부 전송 정보](README.md)에서 어떤 정보가 전송되는지 확인하세요.
 
-프로젝트 코드의 라이선스는 `LICENSE`, 포함된 제3자 자료의 고지는
-`THIRD_PARTY_NOTICES.md`에서 확인할 수 있습니다.
+[프로젝트 라이선스](LICENSE) · [제3자 자료 고지](THIRD_PARTY_NOTICES.md)

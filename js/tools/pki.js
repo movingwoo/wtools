@@ -106,8 +106,8 @@ async function fetchCertificateResource(url, options, signal) {
 
 tool({
   id: 'x509-parse', cat: CAT, name: 'X.509 인증서 파싱',
-  desc: 'PEM 인증서를 파싱해 주체, 발급자, 유효기간, 확장 등을 표시합니다.',
-  keywords: 'x509 certificate ssl tls pem parse',
+  desc: 'PEM 인증서의 주체, 발급자, 유효기간을 확인합니다.',
+  keywords: 'x509 certificate ssl tls pem parse 확장',
   transfer: { inputs: [{ id: 'input', label: 'PEM 인증서', accepts: ['pem'] }] },
   render(root) {
     makeIO(root, {
@@ -145,7 +145,7 @@ tool({
 
 tool({
   id: 'pkcs10-csr', cat: CAT, name: 'PKCS#10 CSR 생성 / 파싱',
-  desc: '개인키로 인증서 서명 요청(CSR)을 만들거나 CSR의 주체, SAN, 공개키와 자체 서명을 검사합니다.',
+  desc: '개인키로 CSR을 만들거나 요청 내용과 서명을 확인합니다.',
   keywords: 'pkcs10 csr certificate signing request create parse san 인증서 서명 요청',
   transfer: {
     inputs: [
@@ -191,7 +191,7 @@ tool({
         if (action === 'download') download('wtools-request.csr', csr + '\n', 'application/pkcs10;charset=utf-8');
         return csr;
       },
-      note: 'RSA 2048비트 이상 또는 EC P-256·P-384·P-521 키를 지원합니다. 개인키와 패스프레이즈는 브라우저 안에서만 사용됩니다. 국제화 도메인은 Punycode로 입력하고, 발급 기관에 제출하기 전에 아래 파싱 검사로 요청 내용을 다시 확인하세요.',
+      note: 'RSA 2048비트 이상이나 EC P-256·384·521 키를 사용하세요. 개인키와 패스프레이즈는 전송되지 않습니다. 국제화 도메인은 Punycode로 입력하고 제출 전 CSR을 확인하세요.',
     });
 
     root.append(h('h3', null, 'CSR 파싱 및 자체 서명 검사'));
@@ -222,14 +222,14 @@ tool({
         if (warnings.length) box.append(h('p', { class: 'note' }, `주의: ${warnings.join(' ')}`));
         return box;
       },
-      note: '자체 서명 검사는 CSR의 공개키와 요청 내용이 서로 맞는지 확인합니다. 인증 기관이 요청을 승인했거나 도메인 소유권을 확인했다는 뜻은 아닙니다.',
+      note: '자체 서명 검사는 공개키와 요청 내용이 맞는지만 확인합니다. 발급 승인이나 도메인 소유권을 보장하지 않습니다.',
     });
   },
 });
 
 tool({
   id: 'key-cert-match', cat: CAT, name: '키·CSR·인증서 일치 확인',
-  desc: '개인키나 공개키, CSR, X.509 인증서에서 공개키를 추출해 같은 키 쌍인지 비교합니다.',
+  desc: '키·CSR·인증서에 담긴 공개키가 같은지 비교합니다.',
   keywords: 'private public key csr certificate match spki fingerprint modulus 키 인증서 일치',
   transfer: {
     inputs: [
@@ -282,19 +282,19 @@ tool({
               h('td', { class: 'mono', 'data-label': 'SHA-256 지문' }, record.fingerprint),
               h('td', { 'data-label': '비교' }, record.spki === records[0].spki ? '기준과 일치' : '불일치'))))));
       },
-      note: 'PEM 줄바꿈이나 헤더가 달라도 같은 공개키인지 확인할 수 있습니다. 개인키와 패스프레이즈는 외부로 전송되지 않습니다.',
+      note: 'PEM 헤더나 줄바꿈이 달라도 비교할 수 있습니다. 개인키와 패스프레이즈는 전송되지 않습니다.',
     });
   },
 });
 
 tool({
   id: 'certificate-chain', cat: CAT, name: '인증서 체인 / 신뢰 검증',
-  desc: 'X.509 체인을 정렬하고 신뢰 앵커·호스트명·제약·서명·CRL과 선택적 AIA/OCSP 상태를 검사합니다.',
-  keywords: 'x509 certificate chain trust verify hostname root intermediate aia ocsp crl revocation 인증서 신뢰 검증',
+  desc: '인증서 체인을 로컬에서 검증하고 필요할 때만 온라인으로 조회합니다.',
+  keywords: 'x509 certificate chain trust verify hostname root intermediate aia ocsp crl revocation 인증서 신뢰 검증 호스트명 앵커',
   externalRequest: {
     service: '인증서에 기록된 AIA·OCSP·CRL HTTP(S) 서버',
-    sends: 'AIA·CRL 조회 요청, OCSP 인증서 식별 정보 및 일반적인 접속 정보(IP 등)',
-    privacy: '“체인 검증”은 입력한 인증서 내용을 외부 서버로 전송하지 않습니다. 민감한 사설 인증서는 온라인 확인 전에 인증서에 기록된 대상 주소를 확인하세요.',
+    sends: 'AIA·CRL 조회 요청, OCSP 인증서 식별자와 접속 IP를',
+    privacy: '“체인 검증”은 입력한 인증서 내용을 외부 서버로 전송하지 않습니다. 온라인 조회 전 대상 주소를 확인하세요.',
     cors: true,
     action: '“온라인 AIA·OCSP·CRL 확인” 버튼',
   },
@@ -361,21 +361,21 @@ tool({
                 h('td', { 'data-label': '종류' }, entry[0]), h('td', { class: 'mono', 'data-label': '주소' }, entry[1]),
                 h('td', { 'data-label': '결과' }, entry[2])))))) : null);
       },
-      note: '로컬 검증은 입력을 전송하지 않습니다. “온라인 AIA·OCSP·CRL 확인”을 누르면 결과에 미리 표시된 인증서 내 HTTP(S) 주소로 인증서 식별 정보와 사용자의 IP가 전달될 수 있습니다. 브라우저 CORS 정책으로 요청이 거부될 수 있습니다. 웹 페이지는 운영체제·브라우저 신뢰 저장소에 접근할 수 없으므로 신뢰 앵커를 직접 입력해야 합니다.',
+      note: '운영체제와 브라우저의 신뢰 저장소를 읽을 수 없습니다. 신뢰 기준으로 사용할 인증서를 직접 입력하세요.',
     });
   },
 });
 
 tool({
   id: 'asn1-parse', cat: CAT, name: 'ASN.1 Hex 파싱',
-  desc: 'ASN.1 DER(Hex 문자열)를 계층 구조로 디코딩합니다.',
+  desc: 'DER 데이터를 읽어 ASN.1 구조를 단계별로 표시합니다.',
   keywords: 'asn1 der parse hex',
   transfer: { inputs: [{ id: 'input', label: 'ASN.1 DER', accepts: ['asn1', 'hex', 'pem'] }] },
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: 'ASN.1 DER (Hex)', rows: 8, placeholder: '3082... 또는 PEM' }],
       outputRows: 16, cancelable: true, retryable: true,
-      note: 'DER 최대 4 MiB, 중첩 깊이 32단계, 출력 최대 50,000행을 지원합니다.',
+      note: 'DER은 최대 4 MiB, 중첩은 32단계, 출력은 5만 행까지입니다.',
       async process(text, _options, _action, signal) {
         return text.trim() ? runPki('dump', { text }, signal) : '';
       },
@@ -385,7 +385,7 @@ tool({
 
 tool({
   id: 'pem-hex', cat: CAT, name: 'PEM ↔ Hex 변환',
-  desc: 'PEM(Base64) 블록과 DER Hex를 상호 변환합니다.',
+  desc: 'PEM 블록과 DER의 16진수 표기를 서로 바꿉니다.',
   keywords: 'pem hex der base64 convert',
   transfer: {
     inputs: [{ id: 'input', label: 'PEM 또는 Hex', accepts: ['pem', 'hex', 'asn1'] }],
@@ -453,8 +453,8 @@ async function jwkThumbprint(jwk) {
 
 tool({
   id: 'jwk-pem', cat: CAT, name: 'JWK ↔ PEM 변환',
-  desc: 'JWK(JSON Web Key)와 PEM(SPKI/PKCS#8)을 서로 변환하고 RFC 7638 지문(kid)을 계산합니다.',
-  keywords: 'jwk pem spki pkcs8 jwt jose kid thumbprint rfc7638 rsa ec ed25519 키 변환',
+  desc: 'JWK와 PEM을 서로 바꾸고 키 지문을 계산합니다.',
+  keywords: 'jwk pem spki pkcs8 jwt jose kid thumbprint rfc7638 rsa ec ed25519 키 변환 RFC 7638',
   transfer: {
     inputs: [{ id: 'input', label: 'JWK 또는 PEM', accepts: ['jwk', 'pem'] }],
     outputs: [
@@ -549,15 +549,15 @@ tool({
           kvTable([['키 종류', `${jwk.kty}${jwk.crv ? ' / ' + jwk.crv : ''}`], ['PEM 종류', isPrivate ? 'PRIVATE KEY' : 'PUBLIC KEY'], ['지문 (kid)', jwk.kid]]),
           h('h3', null, 'JWK'), h('pre', { class: 'out-html', 'data-transfer-key': true }, JSON.stringify(jwk, null, 2)));
       },
-      note: 'RSA, EC(P-256/384/521), Ed25519를 지원합니다. alg 값은 원본 JWK에 있을 때만 유지됩니다.',
+      note: 'RSA·EC(P-256·384·521)·Ed25519를 지원합니다. alg는 원본 JWK에 있을 때만 유지됩니다.',
     });
   },
 });
 
 tool({
   id: 'ssh-hostkey', cat: CAT, name: 'SSH 공개키 파싱',
-  desc: 'SSH 공개키(authorized_keys 형식)의 타입, 비트, 지문(fingerprint)을 분석합니다.',
-  keywords: 'ssh key fingerprint host rsa ed25519',
+  desc: 'SSH 공개키의 종류, 크기, 지문을 확인합니다.',
+  keywords: 'ssh key fingerprint host rsa ed25519 authorized_keys',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: 'SSH 공개키', rows: 4, placeholder: 'ssh-ed25519 AAAAC3Nza... user@host' }],
@@ -608,14 +608,14 @@ tool({
 
 tool({
   id: 'privkey-info', cat: CAT, name: 'RSA/EC 개인키 정보',
-  desc: 'PEM 개인키에서 알고리즘, 키 크기, 공개키 등의 정보를 추출합니다.',
+  desc: 'PEM 개인키의 종류와 크기를 확인하고 공개키를 추출합니다.',
   keywords: 'private key rsa ec dsa info modulus',
   transfer: { inputs: [{ id: 'input', label: 'PEM 개인키', accepts: ['pem'] }] },
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: 'PEM 개인키', rows: 12, placeholder: '-----BEGIN PRIVATE KEY-----' }],
       options: [{ id: 'pass', label: '패스프레이즈(암호화된 키)', type: 'password', size: 160 }],
-      note: '키는 최대 64 KiB입니다. PKCS#8, RSA PKCS#1, EC SEC1과 PBES2·PBKDF2 또는 기존 OpenSSL 방식으로 암호화한 키를 지원합니다.',
+      note: '키는 최대 64 KiB입니다. PKCS#8·PKCS#1·SEC1과 PBES2·PBKDF2 또는 기존 OpenSSL 암호화 키를 지원합니다.',
       outputHTML: true, cancelable: true, retryable: true,
       async process(text, o, _action, signal) {
         if (!text.trim()) return '';

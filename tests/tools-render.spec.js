@@ -1,7 +1,27 @@
 import { test as base, expect } from '@playwright/test';
 import { serviceWorkerFixture } from './service-worker-fixture.js';
+import { TOOL_MANIFESTS } from '../js/tool-manifest.js';
 
 const test = base.extend(serviceWorkerFixture);
+
+test('모든 도구가 이름·ID·설명·키워드 검색 결과에 남는다', async ({ page }) => {
+  await page.goto('/');
+  const failures = await page.evaluate(tools => {
+    const input = document.querySelector('#search');
+    const missing = [];
+    for (const { id, name, desc, keywords } of tools) {
+      const link = document.querySelector(`#nav a[data-id="${id}"]`);
+      for (const term of [name, id, desc, keywords.split(/\s+/)[0]]) {
+        if (!term) continue;
+        input.value = term;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        if (!link || link.closest('.hidden')) missing.push({ id, term });
+      }
+    }
+    return missing;
+  }, TOOL_MANIFESTS);
+  expect(failures).toEqual([]);
+});
 
 // 사이드바에 등록된 모든 도구 페이지를 순회하며
 // 렌더링 실패, 처리되지 않은 예외, 콘솔 에러를 전수 검사한다.
@@ -20,7 +40,11 @@ test('모든 도구 페이지가 콘솔 에러 없이 렌더링된다', async ({
     for (const el of els) if (!seen.has(el.dataset.id)) seen.set(el.dataset.id, el.textContent.trim());
     return [...seen].map(([id, name]) => ({ id, name }));
   });
-  expect(entries.length).toBeGreaterThan(50);
+  const expected = Object.fromEntries(TOOL_MANIFESTS.map(({ id, name }) => [id, name]));
+  expect(Object.fromEntries(entries.map(({ id, name }) => [id, name]))).toEqual(expected);
+  const cards = await page.locator('.home .card-link').evaluateAll((links) =>
+    Object.fromEntries(links.map(link => [link.hash.slice('#/tool/'.length), link.querySelector('.d').textContent])));
+  expect(cards).toEqual(Object.fromEntries(TOOL_MANIFESTS.map(({ id, desc }) => [id, desc])));
   expect(errors, '홈 로드 중 에러').toEqual([]);
 
   const failures = [];
@@ -30,11 +54,14 @@ test('모든 도구 페이지가 콘솔 에러 없이 렌더링된다', async ({
     // 직전 도구의 제목이 남아 있어도 통과하므로, 해당 도구 이름과 일치하는지까지 확인한다.
     try {
       await expect(page.locator('.tool-header h1')).toHaveText(name, { timeout: 5000 });
-    } catch {
-      failures.push(`${id}: 도구 제목이 "${name}"으로 렌더링되지 않음`);
+      await expect(page.locator('.tool-body')).toHaveAttribute('aria-busy', 'false');
+      await expect(page.locator('.tool-header .desc')).toHaveText(cards[id]);
+    } catch (error) {
+      failures.push(`${id}: ${error.message}`);
+      continue;
     }
     // 라우터는 render() 예외를 잡아 안내 문단으로 바꾸므로, 그 문단이 있는지 직접 확인해야 한다.
-    const loadError = page.locator('#content p.error', { hasText: '도구 로드 중 오류' });
+    const loadError = page.locator('#content .tool-load-error');
     if (await loadError.count()) failures.push(`${id}: ${(await loadError.first().innerText()).trim()}`);
     // 아무것도 그리지 않고 조용히 끝난 도구도 실패로 본다.
     if (!(await page.locator('#content .tool-body').innerHTML()).trim())

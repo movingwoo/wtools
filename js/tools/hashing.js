@@ -11,8 +11,8 @@ const CAT = '해싱';
 
 tool({
   id: 'hash', cat: CAT, name: '해시 생성 (MD/SHA 전체)',
-  desc: 'MD2/MD4/MD5, SHA-0/1/2/3, Keccak-256, RIPEMD160 해시를 한 번에 계산합니다.',
-  keywords: 'hash md5 sha1 sha256 sha512 sha3 keccak digest checksum',
+  desc: '텍스트나 바이트의 MD·SHA 계열 해시를 한 번에 계산합니다.',
+  keywords: 'hash md5 sha1 sha256 sha512 sha3 keccak digest checksum Keccak-256 RIPEMD160',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: '입력', rows: 6, value: 'Hello, World!' }],
@@ -20,7 +20,7 @@ tool({
         { id: 'ifmt', label: '입력 형식', type: 'select', values: FMT_IN },
         { id: 'upper', label: '대문자', type: 'checkbox' },
       ],
-      note: 'MD2, MD4, MD5, SHA-0, SHA-1은 현대 보안 용도로 안전하지 않습니다. 기존 형식의 호환성 확인에만 사용하고, 보안 목적에는 SHA-256 이상을 사용하세요. 입력은 최대 16 MiB이며 Worker에서 계산하고 취소할 수 있습니다.',
+      note: 'MD2, MD4, MD5, SHA-0, SHA-1은 현대 보안 용도로 안전하지 않습니다. 기존 값 확인에만 사용하세요. 입력은 최대 16 MiB입니다.',
       outputHTML: true, runOnLoad: true, cancelable: true,
       async process(text, o, action, signal) {
         const bytes = decodeInput(text, o.ifmt);
@@ -35,7 +35,7 @@ tool({
 
 tool({
   id: 'hash-modern', cat: CAT, name: 'BLAKE2 / BLAKE3 / xxHash 생성',
-  desc: 'BLAKE2b, BLAKE2s, BLAKE3, xxHash를 한 번에 계산합니다. 키(keyed hash)를 지원합니다.',
+  desc: 'BLAKE2·BLAKE3·xxHash 값을 한 번에 계산합니다.',
   keywords: 'blake blake2 blake2b blake2s blake3 xxhash xxh64 xxh3 keyed hash digest 해시',
   render(root) {
     const io = makeIO(root, {
@@ -56,14 +56,14 @@ tool({
           return kvTable(rows.map(([name, value]) => [name, o.upper && !value.startsWith('(') ? value.toUpperCase() : value]));
         } finally { data.fill(0); key.fill(0); }
       },
-      note: '입력은 최대 16 MiB입니다. UTF-8 기준 BLAKE3 키는 정확히 32바이트, BLAKE2b는 최대 64바이트, BLAKE2s는 최대 32바이트입니다. xxHash는 키를 지원하지 않습니다.',
+      note: '입력은 최대 16 MiB입니다. UTF-8 키는 BLAKE3 32바이트, BLAKE2b 최대 64바이트, BLAKE2s 최대 32바이트입니다. xxHash는 키를 쓰지 않습니다.',
     });
   },
 });
 
 tool({
   id: 'hmac', cat: CAT, name: 'HMAC 생성',
-  desc: '비밀 키를 사용한 HMAC 메시지 인증 코드를 생성합니다.',
+  desc: '메시지와 비밀 키로 HMAC 인증 코드를 만듭니다.',
   keywords: 'hmac mac key',
   transfer: {
     outputs: [{ id: 'hash', label: 'HMAC 결과', type: 'hash', targets: ['hash-analyze'] }],
@@ -94,7 +94,7 @@ tool({
 
 tool({
   id: 'hash-analyze', cat: CAT, name: '해시 분석기',
-  desc: '해시 문자열의 형태로 사용된 알고리즘을 추정합니다.',
+  desc: '해시의 길이와 형식으로 알고리즘 후보를 추정합니다.',
   keywords: 'hash identify analyze',
   transfer: { inputs: [{ id: 'input', label: '해시 값', accepts: ['hash'] }] },
   render(root) {
@@ -386,7 +386,7 @@ function checksumVerificationView(result) {
 
 tool({
   id: 'checksum-file', cat: CAT, name: '파일 해시 (체크섬)',
-  desc: '파일의 체크섬을 계산하고 GNU/BSD 체크섬 목록과 일치하는지 검증합니다.',
+  desc: '파일 해시를 계산하고 체크섬 목록과 대조합니다.',
   keywords: 'file checksum verify manifest gnu bsd download digest integrity sha md5 검증',
   render(root) {
     const out = h('div');
@@ -555,8 +555,8 @@ const CHECKSUMS = [
 
 tool({
   id: 'checksum-crc', cat: CAT, name: '체크섬 계산기 (CRC / Adler)',
-  desc: 'CRC-8/16/32, CRC-32C, Adler-32 체크섬을 텍스트 또는 파일로 계산합니다.',
-  keywords: 'crc crc32 crc16 crc8 adler checksum modbus xmodem ccitt castagnoli',
+  desc: '텍스트나 파일의 CRC·Adler 체크섬을 계산합니다.',
+  keywords: 'crc crc32 crc16 crc8 adler checksum modbus xmodem ccitt castagnoli CRC-8 CRC-16 CRC-32 CRC-32C Adler-32',
   render(root) {
     const table = (bytes) => kvTable(CHECKSUMS.map(([name, fn, w]) => {
       const v = fn(bytes);

@@ -2,7 +2,7 @@
 // 결정적 벡터(NIST AES-GCM, AES-CBC, RFC 4226 HOTP, PBKDF2 고정 솔트)와
 // 왕복(암호화→복호화) 검증을 함께 사용한다. TweetNaCl.js·OpenPGP.js의
 // CDN 및 로컬 지연 로드 경로도 함께 검증하던 테스트로 자체 Worker의 호환성을 확인한다.
-import { sign, verify } from 'node:crypto';
+import { privateDecrypt, publicEncrypt, sign, verify } from 'node:crypto';
 import { makeEd25519, makeRsaPgpMessage, rfc6238Secret } from '../fixtures.js';
 import { test, expect, toolCases, openTool, ioSection, setOption, fillInputs, clickAction, kvValue } from '../helpers.js';
 
@@ -376,6 +376,16 @@ test('aes: OpenSSL 비밀번호 Hex 왕복은 salt를 보존한다', async ({ pa
   await expect(out).toHaveValue('OpenSSL Hex 왕복');
 });
 
+// OpenSSL enc -<cipher>-cbc -provider default -provider legacy -K <hex> -iv 0000000000000000
+toolCases('cryptotools', [
+  ['des', '0123456789abcdef', 'dc11fbe591af4ba8d8f7abb4365adde9'],
+  ['tripledes', '0123456789abcdeffedcba98765432100011223344556677', 'ec2b3292e2225cac99517d6f191c9375'],
+  ['blowfish', '0123456789abcdeffedcba9876543210', 'aaa08df12a95da3e84e186a181de963d'],
+].map(([tool, key, cipher]) => ({
+  name: `${tool}: OpenSSL CBC 직접 키 Hex 복호화`, tool,
+  options: { '키 유도': 'raw', '암호문 형식': 'hex' }, inputs: [cipher, key], action: '복호화', output: 'W-Tools 한글',
+})));
+
 // DES 계열 레거시 대칭키 왕복 (OpenSSL 비밀번호 모드)
 for (const toolId of ['des', 'tripledes', 'blowfish']) {
   test(`${toolId}: 비밀번호 모드 암호화·복호화 왕복`, async ({ page }) => {
@@ -484,9 +494,19 @@ test('rsa: 키 생성 → 암복호화 → 서명/검증 통합', async ({ page 
   await expect(out).toHaveValue(/^[A-Za-z0-9+/=]+$/);
   const cipher = await out.inputValue();
 
+  expect(privateDecrypt({ key: priv, oaepHash: 'sha256' }, Buffer.from(cipher, 'base64')).toString()).toBe(message);
   await fillInputs(io, [cipher, priv]);
   await clickAction(io, '복호화');
   await expect(out).toHaveValue(message);
+
+  const boundary = '한'.repeat(63) + 'A';
+  const fromNode = publicEncrypt({ key: pub, oaepHash: 'sha256' }, Buffer.from(boundary));
+  await fillInputs(io, [fromNode.toString('base64'), priv]);
+  await clickAction(io, '복호화');
+  await expect(out).toHaveValue(boundary);
+  await fillInputs(io, [boundary + 'B', pub]);
+  await clickAction(io, '암호화');
+  await expect(out).toHaveValue('⚠ 이 키로 암호화할 수 있는 평문은 UTF-8 기준 최대 190바이트입니다.');
 
   await fillInputs(io, [message, priv]);
   await clickAction(io, '서명');

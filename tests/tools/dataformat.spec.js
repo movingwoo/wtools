@@ -6,6 +6,12 @@ const YAML_SRC = 'name: WTools\nversion: 1\ntags:\n  - web\n  - tools\n';
 const JSON_PRETTY = '{\n  "name": "WTools",\n  "version": 1,\n  "tags": [\n    "web",\n    "tools"\n  ]\n}';
 
 const cases = [
+  {
+    name: 'data-convert: XML 태그 이름을 데이터로 보존', tool: 'data-convert',
+    options: { '입력 포맷': 'xml', '출력 포맷': 'json' },
+    inputs: '<root><constructor>가</constructor><constructor>나</constructor><__proto__>다</__proto__><parsererror>라</parsererror></root>',
+    output: JSON.stringify({ root: { constructor: ['가', '나'], ['__proto__']: '다', parsererror: '라' } }, null, 2),
+  },
   /* ---------- data-convert: 포맷 간 변환 ---------- */
   { name: 'data-convert: JSON → YAML', tool: 'data-convert', options: { '입력 포맷': 'json', '출력 포맷': 'yaml' }, inputs: JSON_SRC, output: YAML_SRC },
   { name: 'data-convert: YAML → JSON', tool: 'data-convert', options: { '입력 포맷': 'yaml', '출력 포맷': 'json' }, inputs: YAML_SRC, output: JSON_PRETTY },
@@ -1534,7 +1540,11 @@ test('data-convert: CRLF 파싱·셀 내부 줄바꿈·따옴표 escape·빈 마
 
   // HTML textarea의 value는 사양에 따라 CRLF를 LF로 정규화한다.
   const output = await runIO(io, { options: { '입력 포맷': 'csv', '출력 포맷': 'json' }, inputs: csv });
-  expect(JSON.parse(output)).toEqual([{ id: '1', note: '첫 줄\n둘째 "줄"', last: '' }]);
+  // Playwright fill in WebKit can preserve CRLF. The converter must keep
+  // the exact line ending received from the field inside the quoted cell.
+  const field = await io.locator('textarea.mono:not(.out)').inputValue();
+  const ending = field.includes('첫 줄\r\n') ? '\r\n' : '\n';
+  expect(JSON.parse(output)).toEqual([{ id: '1', note: '첫 줄' + ending + '둘째 "줄"', last: '' }]);
 });
 
 test('data-convert: JSON → ENV → JSON 왕복 (값은 문자열로 남음)', async ({ page }) => {

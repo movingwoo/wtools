@@ -141,8 +141,8 @@ function jsonPathWorker(text, path, signal) {
 
 tool({
   id: 'json-query', cat: CAT, name: 'JSONPath / JMESPath 테스터',
-  desc: 'RFC 9535 JSONPath 또는 JMESPath 표현식으로 JSON 데이터의 원하는 값을 조회합니다.',
-  keywords: 'jsonpath jmespath json query path filter 조회 경로',
+  desc: 'JSONPath나 JMESPath 식으로 JSON에서 원하는 값만 찾습니다.',
+  keywords: 'jsonpath jmespath json query path filter 조회 경로 RFC 9535',
   render(root) {
     makeIO(root, {
       inputs: [
@@ -181,7 +181,7 @@ tool({
           throw new Error(engine.formatError(error));
         }
       },
-      note: 'JSONPath의 match/search 함수와 JavaScript 식은 지원하지 않습니다. 입출력은 각각 UTF-8 16 MiB까지이며, 안전 정수 범위를 벗어난 정수는 거부합니다.',
+      note: '입출력은 각각 UTF-8 16 MiB까지입니다. 안전 정수 범위 밖의 정수, JSONPath의 match·search 함수와 JavaScript 식은 지원하지 않습니다.',
     });
   },
 });
@@ -300,7 +300,7 @@ function schemaValidationOutput(result) {
 
 tool({
   id: 'json-schema', cat: CAT, name: 'JSON Schema 검증 / 샘플 생성',
-  desc: 'JSON Schema로 데이터를 검증하고 스키마 기반 예제 JSON을 생성합니다.',
+  desc: 'JSON을 스키마와 대조하거나 예제 데이터를 만듭니다.',
   keywords: 'json schema validate draft 2020 2019 sample mock 검증 샘플',
   transfer: {
     inputs: [
@@ -335,7 +335,7 @@ tool({
         if (action === 'sample') return response.sample;
         return schemaValidationOutput(response.result);
       },
-      note: '$schema를 생략하면 2020-12로 검증합니다. format·content*는 검증하지 않으며, 외부 $ref·동적 참조·unevaluated* 등은 지원하지 않습니다. 스키마는 UTF-8 1 MiB, JSON은 16 MiB까지 입력할 수 있습니다.',
+      note: '기본 규격은 2020-12입니다. format·content*는 검증하지 않으며 외부 $ref·동적 참조·unevaluated*는 지원하지 않습니다. 스키마는 UTF-8 1 MiB, JSON은 16 MiB까지입니다.',
     });
   },
 });
@@ -412,7 +412,7 @@ function xmlToObj(node) {
     const text = node.textContent.trim();
     return Object.keys(attrs).length ? { ...attrs, ...(text ? { '#text': text } : {}) } : text;
   }
-  const obj = { ...attrs };
+  const obj = Object.assign(Object.create(null), attrs);
   for (const c of children) {
     const v = xmlToObj(c);
     if (c.tagName in obj) {
@@ -435,8 +435,10 @@ function objToXml(obj, tag = 'root', indent = '') {
   return `${indent}<${tag}${attrs}>\n${inner}\n${indent}</${tag}>`;
 }
 export function parseXML(text) {
+  if (!text.trimStart().startsWith('<')) throw new Error('XML 파싱 오류: 여는 태그를 확인하세요.');
   const doc = new DOMParser().parseFromString(text, 'application/xml');
-  const err = doc.querySelector('parsererror');
+  const err = doc.getElementsByTagNameNS('http://www.mozilla.org/newlayout/xml/parsererror.xml', 'parsererror')[0]
+    || doc.getElementsByTagNameNS('http://www.w3.org/1999/xhtml', 'parsererror')[0];
   if (err) throw new Error('XML 파싱 오류: ' + err.textContent.split('\n')[0]);
   return { [doc.documentElement.tagName]: xmlToObj(doc.documentElement) };
 }
@@ -1046,7 +1048,7 @@ export async function dumpToml(value, signal, sizeHint = 0) {
 
 tool({
   id: 'data-convert', cat: CAT, name: 'JSON ↔ YAML ↔ XML ↔ CSV ↔ TOML ↔ ENV',
-  desc: '데이터를 JSON, YAML, XML, CSV, TOML, ENV 포맷 간에 상호 변환합니다.',
+  desc: '입력과 출력 형식을 골라 데이터를 변환합니다.',
   keywords: 'convert json yaml xml csv toml env dotenv environment',
   transfer: {
     inputs: [{
@@ -1118,15 +1120,15 @@ tool({
           case 'env': return toEnv(data);
         }
       },
-      note: 'YAML은 한 문서만 입력할 수 있습니다. CSV 옵션은 CSV 변환에만 적용됩니다. ENV 값은 항상 문자열로 처리합니다.',
+      note: 'YAML은 한 문서만 입력하세요. CSV 옵션은 CSV에만 적용되며 ENV 값은 문자열로 읽습니다.',
     });
   },
 });
 
 tool({
   id: 'json-lines', cat: CAT, name: 'JSON Lines / NDJSON 변환',
-  desc: 'JSON·NDJSON·CSV·YAML 레코드를 변환하고 큰 NDJSON 파일을 줄 단위로 검사해 다운로드합니다.',
-  keywords: 'json lines jsonl ndjson newline delimited csv yaml streaming 대용량 줄 변환',
+  desc: 'JSON·NDJSON·CSV·YAML을 레코드 단위로 변환합니다.',
+  keywords: 'json lines jsonl ndjson newline delimited csv yaml streaming 대용량 줄 변환 단위 파일 다운로드',
   transfer: {
     inputs: [{
       id: 'input', label: 'JSON Lines 데이터', accepts: ['json', 'ndjson', 'csv', 'yaml'],
@@ -1166,7 +1168,7 @@ tool({
         }
         return result;
       },
-      note: '빈 줄은 무시하고 잘못된 NDJSON은 줄 번호와 함께 중단합니다. YAML은 안전한 표준 태그의 단일 문서 목록만 처리합니다. CSV로 변환할 때는 각 레코드가 객체여야 하며 중첩 값은 JSON 문자열로 보존됩니다.',
+      note: 'NDJSON은 빈 줄을 건너뛰고 오류 행에서 멈춥니다. YAML은 안전한 표준 태그를 쓴 한 문서의 목록만 지원합니다. CSV로 저장하려면 객체를 입력하세요. 중첩 값은 JSON 문자열이 됩니다.',
     });
 
     root.append(h('h3', null, '파일 변환'));
@@ -1225,8 +1227,8 @@ tool({
 
 tool({
   id: 'list-convert', cat: CAT, name: '리스트 변환기',
-  desc: '리스트의 구분자 변경, 정렬, 중복 제거, 감싸기(quote) 등을 수행합니다.',
-  keywords: 'list sort unique dedupe join split',
+  desc: '목록을 정렬하고 중복을 지우거나 구분자를 바꿉니다.',
+  keywords: 'list sort unique dedupe join split quote',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: '리스트 (한 줄에 하나 또는 구분자로 구분)', rows: 8, placeholder: 'banana\napple\ncherry\napple' }],
@@ -1263,7 +1265,7 @@ tool({
 
 tool({
   id: 'table-convert', cat: CAT, name: 'To/From 테이블 변환',
-  desc: 'CSV/TSV 데이터를 Markdown, HTML, ASCII 표로 변환하거나 Markdown 표를 CSV로 되돌립니다.',
+  desc: 'CSV·TSV로 표를 만들거나 Markdown 표를 CSV로 바꿉니다.',
   keywords: 'markdown table html ascii',
   render(root) {
     makeIO(root, {
@@ -1367,7 +1369,7 @@ const PALETTE = (() => {
 
 tool({
   id: 'color-convert', cat: CAT, name: '색상 변환기',
-  desc: 'HEX, RGB, HSL, CMYK 형식 간 색상을 변환하고 미리보기를 제공합니다.',
+  desc: '색을 미리 보고 HEX·RGB·HSL·CMYK 값을 확인합니다.',
   keywords: 'color hex rgb hsl cmyk',
   render(root) {
     const io = makeIO(root, {
@@ -1408,7 +1410,7 @@ tool({
 
 tool({
   id: 'data-unit', cat: CAT, name: '데이터 단위 변환기',
-  desc: '바이트, KB/KiB, MB/MiB 등 데이터 크기 단위를 변환합니다.',
+  desc: '바이트를 KB·KiB 등 다른 크기 단위로 환산합니다.',
   keywords: 'byte kb mb gb kib mib size',
   render(root) {
     const UNITS = [['B', 1], ['KB', 1e3], ['MB', 1e6], ['GB', 1e9], ['TB', 1e12], ['PB', 1e15],
@@ -1431,8 +1433,8 @@ tool({
 
 tool({
   id: 'ip-format', cat: CAT, name: 'IP 주소 형식 변환',
-  desc: 'IPv4 주소를 10진수, 16진수, 2진수, IPv6 매핑, 6to4 등 다양한 형식으로 변환합니다.',
-  keywords: 'ip decimal hex 6to4 mapped',
+  desc: 'IPv4를 정수, 진법별 표기, IPv6 주소로 바꿉니다.',
+  keywords: 'ip decimal hex 6to4 mapped 매핑',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: 'IPv4 주소 (또는 32비트 10진수)', rows: 1, value: '192.168.0.1' }],
@@ -1474,8 +1476,8 @@ tool({
 /* ---------- 색상 대비 (WCAG) ---------- */
 tool({
   id: 'color-contrast', cat: CAT, name: '색상 대비 검사기 (WCAG)',
-  desc: '글자색과 배경색의 명암 대비율을 계산하고 WCAG 접근성 기준 통과 여부를 확인합니다.',
-  keywords: 'contrast wcag accessibility a11y color ratio 접근성 대비',
+  desc: '글자색과 배경색의 대비가 WCAG 기준을 충족하는지 확인합니다.',
+  keywords: 'contrast wcag accessibility a11y color ratio 접근성 대비 명암 대비율',
   render(root) {
     makeIO(root, {
       inputs: [

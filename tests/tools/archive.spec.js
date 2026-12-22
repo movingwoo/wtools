@@ -2,6 +2,7 @@
 // 다른 구현(node zlib, python bz2/lzma)이 만든 벡터를 해제해 교차 검증하고,
 // 압축 → 해제 왕복과 파일 업로드/다운로드 경로를 확인한다.
 import { test, expect, toolCases, openTool, ioSection, runIO, uploadFile, grabDownload } from '../helpers.js';
+import { moduleTest } from '../module-failure-fixture.js';
 import {
   brotliCompressSync, brotliDecompressSync, constants, deflateRawSync, deflateSync, gunzipSync, gzipSync,
   inflateRawSync, inflateSync, zstdCompressSync, zstdDecompressSync,
@@ -161,8 +162,8 @@ const cases = [
       + '13b1e3645a000000\\n\\n// 원본 90B → 53B \\(41\\.1% 감소\\)$'),
   },
   {
-    name: 'zlib: 레벨 6은 789c 헤더', tool: 'zlib', options: { '출력 형식': 'hex' }, inputs: MSG, action: '압축',
-    output: '789c' + DEFLATE_HEX + '3b4622c9\n\n// 원본 90B → 41B (54.4% 감소)', // 끝 4바이트는 adler-32
+    name: 'zlib: 기본 CompressionStream 헤더와 Adler-32', tool: 'zlib', options: { '출력 형식': 'hex' }, inputs: MSG, action: '압축',
+    output: new RegExp('^78(?:9c|5e)' + DEFLATE_HEX + '3b4622c9\\n\\n// 원본 90B → 41B \\(54\\.4% 감소\\)$'), // 끝 4바이트는 adler-32
   },
   { name: 'zlib: 레벨 1은 7801 헤더', tool: 'zlib', options: { '출력 형식': 'hex', '압축 레벨': '1' }, inputs: MSG, action: '압축', output: '7801' + FAST_DEFLATE_HEX + '3b4622c9\n\n// 원본 90B → 40B (55.6% 감소)' },
   { name: 'zlib: 레벨 9는 78da 헤더', tool: 'zlib', options: { '출력 형식': 'hex', '압축 레벨': '9' }, inputs: MSG, action: '압축', output: '78da' + FAST_DEFLATE_HEX + '3b4622c9\n\n// 원본 90B → 40B (55.6% 감소)' },
@@ -197,6 +198,13 @@ const cases = [
 ];
 
 toolCases('archive', cases);
+
+async function checkWorkerLoadFailure(blockedImports, io, path, action, expected) {
+  blockedImports.add('/js/lib/archive/' + path);
+  await io.getByRole('button', { name: action, exact: true }).click();
+  await expect(io.locator('textarea.out')).toHaveValue(expected);
+  blockedImports.delete('/js/lib/archive/' + path);
+}
 
 /* ---------- First-party LZMA engine ---------- */
 
@@ -420,7 +428,7 @@ test('lzma 출력 변환: 청크 경계·UTF-8·입력 한도·빈 다운로드�
   expect(results.lengths).toEqual([7, 3, 2, 2, 2, 0]);
 });
 
-test('lzma: 지연 로드 실패를 안내하고 재시도·직접 URL 새로고침·좁은 화면에서 실행', async ({ page }) => {
+moduleTest('lzma: 지연 로드 실패를 안내하고 재시도·직접 URL 새로고침·좁은 화면에서 실행', async ({ page, blockedImports }) => {
   const requested = [];
   page.on('request', (request) => requested.push(request.url()));
   await page.goto('/');
@@ -428,14 +436,9 @@ test('lzma: 지연 로드 실패를 안내하고 재시도·직접 URL 새로고
   await openTool(page, 'lzma');
   await page.reload();
   expect(requested.some((url) => url.includes('/archive/lzma.js'))).toBe(false);
-  await page.route('**/js/lib/archive/lzma.js', (route) => route.fulfill({
-    contentType: 'application/javascript', body: 'throw new Error("simulated engine load failure");',
-  }));
   const io = ioSection(page);
   await io.locator('textarea.mono:not(.out)').fill('재시도와 바이너리 보존');
-  await io.getByRole('button', { name: '압축', exact: true }).click();
-  await expect(io.locator('textarea.out')).toHaveValue(/LZMA 코덱을 불러오지 못했습니다\./);
-  await page.unroute('**/js/lib/archive/lzma.js');
+  await checkWorkerLoadFailure(blockedImports, io, 'lzma.js', '압축', /LZMA 코덱을 불러오지 못했습니다\./);
   const source = Buffer.from([0, 255, 128, 192, 0, 65, 13, 10]);
   const packed = await runIO(io, {
     inputs: source.toString('hex'), options: { '입력 형식': 'hex' }, action: '압축',
@@ -1221,20 +1224,15 @@ test('brotli 자체 압축기: 잘못된 옵션·입력 상한을 할당 전에 
   expect(brotliDecompressSync(Buffer.from(result.empty))).toEqual(Buffer.alloc(0));
 });
 
-test('brotli: 압축기 지연 로드·실패 후 재시도·직접 URL·화면 크기와 테마', async ({ page }) => {
+moduleTest('brotli: 압축기 지연 로드·실패 후 재시도·직접 URL·화면 크기와 테마', async ({ page, blockedImports }) => {
   const requested = [];
   page.on('request', (request) => requested.push(request.url()));
   await page.goto('/');
   await openTool(page, 'brotli');
   await page.reload();
   expect(requested.some((url) => url.includes('/archive/brotli-encode.js'))).toBe(false);
-  await page.route('**/js/lib/archive/brotli-encode.js', (route) => route.fulfill({
-    contentType: 'application/javascript', body: 'throw new Error("simulated encoder load failure");',
-  }));
   const io = ioSection(page);
-  await io.getByRole('button', { name: '압축', exact: true }).click();
-  await expect(io.locator('textarea.out')).toHaveValue(/Brotli 압축기를 불러오지 못했습니다/);
-  await page.unroute('**/js/lib/archive/brotli-encode.js');
+  await checkWorkerLoadFailure(blockedImports, io, 'brotli-encode.js', '압축', /Brotli 압축기를 불러오지 못했습니다/);
   await page.setViewportSize({ width: 375, height: 812 });
   for (const colorScheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme });
@@ -1346,15 +1344,10 @@ test('brotli: 큰 입력·결과 변환은 Worker에서 수행하고 전체 형�
   await expect(io.getByText(/복사 버튼도 이 미리보기만 복사합니다/)).toBeHidden();
 });
 
-test('brotli: 입출력 모듈 로드 실패 후 재시도와 빈 결과 다운로드', async ({ page }) => {
+moduleTest('brotli: 입출력 모듈 로드 실패 후 재시도와 빈 결과 다운로드', async ({ page, blockedImports }) => {
   await openTool(page, 'brotli');
   const io = ioSection(page);
-  await page.route('**/js/lib/archive/codec-io.js', (route) => route.fulfill({
-    contentType: 'application/javascript', body: 'throw new Error("simulated adapter load failure");',
-  }));
-  await io.getByRole('button', { name: '압축', exact: true }).click();
-  await expect(io.locator('textarea.out')).toHaveValue(/Brotli 입출력 모듈을 불러오지 못했습니다/);
-  await page.unroute('**/js/lib/archive/codec-io.js');
+  await checkWorkerLoadFailure(blockedImports, io, 'codec-io.js', '압축', /Brotli 입출력 모듈을 불러오지 못했습니다/);
   await runIO(io, { inputs: brotliCompressSync('').toString('base64'),
     options: { '입력 형식': 'base64', '출력 형식': 'text' }, action: '해제' });
   const saved = await grabDownload(page, () => io.getByRole('button', { name: /전체 결과 다운로드/ }).click());
@@ -1564,23 +1557,18 @@ test('brotli 자체 해제기: 전체 페이로드 비트 변이를 Node와 비�
   }
 });
 
-test('brotli: 해제기 지연 로드·실패 후 재시도와 사전 다운로드를 검증', async ({ page }) => {
+moduleTest('brotli: 해제기 지연 로드·실패 후 재시도와 사전 다운로드를 검증', async ({ page, blockedImports }) => {
   const requested = [];
   page.on('request', (request) => requested.push(request.url()));
   await openTool(page, 'brotli');
   await page.reload();
   expect(requested.some((url) => /brotli-decode|brotli-dictionary/.test(url))).toBe(false);
-  await page.route('**/js/lib/archive/brotli-decode.js', (route) => route.fulfill({
-    contentType: 'application/javascript', body: 'throw new Error("simulated decoder load failure");',
-  }));
   const io = ioSection(page);
   await io.getByLabel('입력 형식').selectOption('base64');
   await io.getByLabel('출력 형식').selectOption('text');
   const packed = brotliDictionaryStream({ length: 24, transform: 73 });
   await io.locator('textarea.mono:not(.out)').fill(packed.toString('base64'));
-  await io.getByRole('button', { name: '해제', exact: true }).click();
-  await expect(io.locator('textarea.out')).toHaveValue(/Brotli 해제기를 불러오지 못했습니다/);
-  await page.unroute('**/js/lib/archive/brotli-decode.js');
+  await checkWorkerLoadFailure(blockedImports, io, 'brotli-decode.js', '해제', /Brotli 해제기를 불러오지 못했습니다/);
   await io.getByRole('button', { name: '해제', exact: true }).click();
   await expect(io.locator('textarea.out')).toHaveValue(brotliDecompressSync(packed).toString());
   expect(requested.some((url) => url.endsWith('/assets/data/brotli-dictionary.bin'))).toBe(true);
@@ -1589,7 +1577,10 @@ test('brotli: 해제기 지연 로드·실패 후 재시도와 사전 다운로�
 
 test.describe('Brotli 사전 무결성', () => {
   // An intentionally corrupted SRI response can emit a browser network diagnostic.
-  test.use({ allowConsoleErrors: ['Failed to find a valid digest', 'Failed to load resource'] });
+  test.use({ allowConsoleErrors: [
+    'Failed to find a valid digest', 'Failed to load resource',
+    /None of the .*sha384.*hashes.*brotli-dictionary/, /brotli-dictionary.bin due to access control checks/,
+  ] });
   test('brotli: 잘못된 사전은 거부하고 다음 Worker에서 다시 불러온다', async ({ page }) => {
     await page.route('**/assets/data/brotli-dictionary.bin', (route) => route.fulfill({
       contentType: 'application/octet-stream', body: Buffer.alloc(122784),
@@ -1678,7 +1669,7 @@ for (const codec of ['lz4', 'bzip2', 'zstd']) {
     expect(Buffer.from(result.joined, 'base64')).toEqual(Buffer.concat([plain, plain]));
   });
 
-  test(`${codec}: Worker 지연 로드 실패·재시도·화면·다운로드·취소·이탈`, async ({ page }) => {
+  moduleTest(`${codec}: Worker 지연 로드 실패·재시도·화면·다운로드·취소·이탈`, async ({ page, blockedImports }) => {
     await page.addInitScript(() => {
       const NativeWorker = Worker;
       window.__codecStops = 0;
@@ -1692,14 +1683,10 @@ for (const codec of ['lz4', 'bzip2', 'zstd']) {
     await openTool(page, codec); await page.reload();
     const engine = codec === 'zstd' ? 'zstd-encode' : codec;
     expect(requested.some((url) => url.endsWith(`/archive/${engine}.js`))).toBe(false);
-    const path = `**/js/lib/archive/${engine}.js`;
-    await page.route(path, (route) => route.fulfill({ contentType: 'application/javascript', body: 'throw new Error("load failure");' }));
     const io = ioSection(page), action = codec === 'bzip2' ? '해제' : '압축';
     const input = codec === 'bzip2' ? makeBzip2(Buffer.from(MSG)).toString('base64') : MSG;
     await io.locator('textarea.mono:not(.out)').fill(input);
-    await io.getByRole('button', { name: action, exact: true }).click();
-    await expect(io.locator('textarea.out')).toHaveValue(/코덱을 불러오지 못했습니다/);
-    await page.unroute(path);
+    await checkWorkerLoadFailure(blockedImports, io, `${engine}.js`, action, /코덱을 불러오지 못했습니다/);
     await page.setViewportSize({ width: 375, height: 812 });
     for (const colorScheme of ['light', 'dark']) {
       await page.emulateMedia({ colorScheme });

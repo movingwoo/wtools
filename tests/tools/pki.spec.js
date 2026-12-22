@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { test, expect, toolCases, openTool, ioSection, setOption, fillInputs, clickAction, kvValue, grabDownload } from '../helpers.js';
+import { moduleTest } from '../module-failure-fixture.js';
 import { PKI, makeTestPki, makeEd25519, pemToDer } from '../fixtures.js';
 
 const pki = makeTestPki({ workflow: true });
@@ -594,17 +595,14 @@ test('asn1-parse: 깊이·크기 제한과 잘린 입력을 검사하고 정상 
 
 test.describe('공개키 모듈 첫 로드 실패', () => {
   // A failed module request is intentional. Check that a fresh Worker can retry.
-  test.use({ allowConsoleErrors: ['Failed to load resource'] });
   for (const file of ['client.js', 'certificate.js']) {
-    test(`x509-parse: ${file} 로드 실패 후 다시 시도`, async ({ page, browserName }) => {
-      test.skip(browserName !== 'chromium' && file === 'certificate.js', '다른 엔진에서는 Worker의 모듈 요청을 가로챌 수 없습니다.');
-      const blocked = '**/js/lib/pki/' + file + '*';
-      await page.route(blocked, route => route.abort());
+    moduleTest(`x509-parse: ${file} 로드 실패 후 다시 시도`, async ({ page, blockedImports }) => {
+      blockedImports.add('/js/lib/pki/' + file);
       await openTool(page, 'x509-parse');
       const io = ioSection(page);
       await fillInputs(io, pki.cert);
       await expect(io.locator('.out-html .error')).toContainText('연결을 확인하고 다시 시도하세요.');
-      await page.unroute(blocked);
+      blockedImports.delete('/js/lib/pki/' + file);
       await clickAction(io, '다시 시도');
       await expect.poll(() => kvValue(io, '시리얼 번호')).toBe(PKI.serialHex);
     });

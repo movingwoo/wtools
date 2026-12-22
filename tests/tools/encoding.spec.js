@@ -13,6 +13,12 @@ const jwtTestNow = Math.floor(Date.now() / 1000);
 
 const cases = [
   // Base64
+  { name: 'base64: 비 BMP 문자도 알파벳 한 자리로 사용', tool: 'base64',
+    options: { '알파벳': 'custom', '커스텀 64자': 'ABCDEFGHIJKLMNOPQ😀STUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/' },
+    inputs: 'D', action: '인코딩', output: '😀A==' },
+  { name: 'base64: 패딩 없는 UTF-8', tool: 'base64', inputs: Buffer.from('한글😀').toString('base64url'), options: { '알파벳': 'url' }, action: '디코딩', output: '한글😀' },
+  { name: 'base64: 중간 패딩 거부', tool: 'base64', inputs: 'Z=g=', action: '디코딩', error: 'Base64 길이와 패딩을 확인하세요.' },
+  { name: 'base64: 불완전한 그룹 거부', tool: 'base64', inputs: 'Zm9vZ', action: '디코딩', error: 'Base64 길이와 패딩을 확인하세요.' },
   { name: 'base64: 표준 인코딩', tool: 'base64', inputs: 'Hello, World!', action: '인코딩', output: 'SGVsbG8sIFdvcmxkIQ==' },
   { name: 'base64: 디코딩', tool: 'base64', inputs: 'SGVsbG8sIFdvcmxkIQ==', action: '디코딩', output: 'Hello, World!' },
   { name: 'base64: URL-safe 알파벳', tool: 'base64', options: { '알파벳': 'url' }, inputs: '>>>?', action: '인코딩', output: 'Pj4-Pw==' },
@@ -20,16 +26,26 @@ const cases = [
   { name: 'base64: 잘못된 커스텀 알파벳은 에러', tool: 'base64', options: { '알파벳': 'custom' }, inputs: 'a', action: '인코딩', error: '커스텀 알파벳은 서로 다른 64자여야 합니다.' },
 
   // Base32 (RFC 4648 테스트 벡터)
+  { name: 'base32: 커스텀 알파벳에 패딩을 쓸 수 없다', tool: 'base32',
+    options: { '알파벳': 'custom', '커스텀 32자': 'ABCDEFGHIJKLMNOPQRSTUVWXYZ23456=' },
+    inputs: 'f', action: '인코딩', error: '커스텀 알파벳에서 공백과 패딩 문자(=)를 제외하세요.' },
+  { name: 'base32: 소문자·공백·패딩 생략', tool: 'base32', inputs: 'mzxw 6ytb\noi', action: '디코딩', output: 'foobar' },
+  { name: 'base32: 잘못된 패딩 거부', tool: 'base32', inputs: 'MY=', action: '디코딩', error: 'Base32 길이와 패딩을 확인하세요.' },
+  { name: 'base32: 불완전한 그룹 거부', tool: 'base32', inputs: 'MZX', action: '디코딩', error: 'Base32 길이와 패딩을 확인하세요.' },
   { name: 'base32: 표준 인코딩 (RFC 4648)', tool: 'base32', inputs: 'foobar', action: '인코딩', output: 'MZXW6YTBOI======' },
   { name: 'base32: 디코딩', tool: 'base32', inputs: 'MZXW6YTBOI======', action: '디코딩', output: 'foobar' },
   { name: 'base32: Extended Hex 알파벳', tool: 'base32', options: { '알파벳': 'hex' }, inputs: 'foobar', action: '인코딩', output: 'CPNMUOJ1E8======' },
 
   // URL 인코딩
+  { name: 'url-encode: URL 구조 유지 시 예약 문자와 + 보존', tool: 'url-encode', options: { '방식': 'uri' },
+    inputs: 'https://example.org/a%2Fb?q=C++%20%EC%96%B4', action: '디코딩', output: 'https://example.org/a%2Fb?q=C++ 어' },
+  { name: 'url-encode: 잘린 UTF-8 안내', tool: 'url-encode', inputs: '%EC%96', action: '디코딩', error: 'URL의 % 인코딩과 UTF-8 형식을 확인하세요.' },
   { name: 'url-encode: encodeURIComponent', tool: 'url-encode', inputs: '한글 검색', action: '인코딩', output: '%ED%95%9C%EA%B8%80%20%EA%B2%80%EC%83%89' },
   { name: 'url-encode: encodeURI (구조 유지)', tool: 'url-encode', options: { '방식': 'uri' }, inputs: 'https://example.com/a b?q=1', action: '인코딩', output: 'https://example.com/a%20b?q=1' },
   { name: 'url-encode: 디코딩 (+ → 공백)', tool: 'url-encode', inputs: 'a%2Bb+c%20d', action: '디코딩', output: 'a+b c d' },
 
   // URL 파서
+  { name: 'url-parser: 잘못된 URL 안내', tool: 'url-parser', inputs: 'https://', htmlError: '프로토콜을 포함한 올바른 URL을 입력하세요.' },
   {
     name: 'url-parser: 구성 요소 분해', tool: 'url-parser',
     inputs: 'https://user:pw@example.com:8080/path/page?a=1&b=2#frag',
@@ -130,6 +146,7 @@ const cases = [
   },
 
   // Base58 — 비트코인 표준 벡터
+  { name: 'base58: 손상된 Base58Check 체크섬 거부', tool: 'base58', options: { 'Base58Check': true }, inputs: '3QJmni', action: '디코딩', output: /^⚠ 체크섬이 일치하지 않습니다/ },
   { name: 'base58: 인코딩', tool: 'base58', inputs: 'Hello World!', action: '인코딩', output: '2NEpo7TZRRrLZSi2U' },
   { name: 'base58: 디코딩', tool: 'base58', inputs: '2NEpo7TZRRrLZSi2U', action: '디코딩', output: 'Hello World!' },
   {
@@ -145,6 +162,8 @@ const cases = [
   { name: 'base58: 알파벳에 없는 문자는 에러', tool: 'base58', inputs: '0OIl', action: '디코딩', error: 'Base58 알파벳에 없는 문자: "0"' },
 
   // Base85 — Ascii85 표준 벡터와 ZeroMQ Z85 벡터
+  { name: 'base85: Z85 그룹 길이 확인', tool: 'base85', options: { '형식': 'z85' }, inputs: '1234', action: '디코딩', error: 'Z85는 5자씩 입력하세요.' },
+  { name: 'base85: 32비트 범위를 넘는 그룹 거부', tool: 'base85', inputs: 'uuuuu', action: '디코딩', error: 'Base85 그룹이 32비트 범위를 넘습니다.' },
   { name: 'base85: Ascii85 인코딩', tool: 'base85', inputs: 'Man ', action: '인코딩', output: '9jqo^' },
   { name: 'base85: Ascii85 부분 그룹 디코딩', tool: 'base85', inputs: 'F*2M7/c', action: '디코딩', output: 'sure.' },
   { name: 'base85: Adobe 구분자', tool: 'base85', options: { '형식': 'adobe' }, inputs: 'Man ', action: '인코딩', output: '<~9jqo^~>' },
@@ -212,6 +231,28 @@ const cases = [
 ];
 
 toolCases('encoding', cases);
+
+test('base64: 패딩 오류 뒤 입력을 비우고 정상 값으로 복구', async ({ page }) => {
+  await openTool(page, 'base64');
+  const io = ioSection(page);
+  for (const [input, expected] of [['Zg=', /^⚠ Base64/], ['', ''], ['Zg==', 'f']]) {
+    await fillInputs(io, input);
+    await clickAction(io, '디코딩');
+    await expect(io.locator('textarea.out')).toHaveValue(expected);
+  }
+});
+
+test('base58: 빈 데이터의 Base58Check 체크섬 생성과 복원', async ({ page }) => {
+  await openTool(page, 'base58');
+  const io = ioSection(page);
+  await setOption(io, 'Base58Check', true);
+  await clickAction(io, '인코딩');
+  await expect(io.locator('textarea.out')).toHaveValue('3QJmnh');
+  await fillInputs(io, '3QJmnh');
+  await clickAction(io, '디코딩');
+  await expect(io).toHaveAttribute('aria-busy', 'false');
+  await expect(io.locator('textarea.out')).toHaveValue('');
+});
 
 const jwtPki = makeTestPki();
 const [example, exampleKey] = es256Example();

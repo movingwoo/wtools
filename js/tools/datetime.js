@@ -7,7 +7,7 @@ function pad(n, l = 2) { return String(n).padStart(l, '0'); }
 
 tool({
   id: 'unix-time', cat: CAT, name: 'Unix 타임스탬프 변환',
-  desc: 'Unix 타임스탬프와 사람이 읽는 날짜를 상호 변환합니다.',
+  desc: 'Unix 초·밀리초와 날짜를 서로 바꿉니다.',
   keywords: 'unix timestamp epoch time convert posix milliseconds seconds',
   render(root) {
     const io = makeIO(root, {
@@ -17,9 +17,9 @@ tool({
         text = text.trim();
         if (!text) return '';
         let date;
-        if (/^\d{1,14}$/.test(text)) {
+        if (/^[+-]?\d{1,14}$/.test(text)) {
           const n = Number(text);
-          date = new Date(text.length >= 13 ? n : n * 1000);
+          date = new Date(text.replace(/^[+-]/, '').length >= 13 ? n : n * 1000);
         } else {
           date = new Date(text);
         }
@@ -55,13 +55,14 @@ function relTime(date) {
   return '방금';
 }
 function dayOfYear(date) {
-  return Math.floor((date - new Date(date.getFullYear(), 0, 0)) / 864e5);
+  const year = date.getFullYear();
+  return (Date.UTC(year, date.getMonth(), date.getDate()) - Date.UTC(year, 0, 0)) / 864e5;
 }
 
 tool({
   id: 'datetime-format', cat: CAT, name: '날짜-시간 형식 변환기',
-  desc: '날짜를 ISO, RFC, 커스텀 등 다양한 포맷으로 변환합니다.',
-  keywords: 'date time format iso rfc strftime',
+  desc: '날짜와 시각을 ISO·RFC 또는 원하는 패턴으로 표시합니다.',
+  keywords: 'date time format iso rfc strftime 커스텀',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: '날짜 입력 (비우면 현재)', rows: 1, placeholder: '2024-01-15 14:30 또는 비워두기' }],
@@ -96,7 +97,7 @@ tool({
 
 tool({
   id: 'filetime', cat: CAT, name: 'Windows Filetime 변환',
-  desc: 'Windows FILETIME(1601년 기준 100ns 단위)을 변환합니다.',
+  desc: 'Windows FILETIME과 날짜를 서로 바꿉니다.',
   keywords: 'filetime windows ldap ntfs timestamp',
   render(root) {
     const EPOCH_DIFF = 11644473600000n; // 1601~1970 밀리초
@@ -107,8 +108,8 @@ tool({
         text = text.trim();
         if (!text) return '';
         let date, ft;
-        if (/^(0x)?[0-9a-f]+$/i.test(text) && (text.startsWith('0x') || /[a-f]/i.test(text) || text.length > 11)) {
-          ft = BigInt(text.startsWith('0x') ? text : (text.match(/[a-f]/i) ? '0x' + text : text));
+        if (/^(0x)?[0-9a-f]+$/i.test(text)) {
+          ft = BigInt(/^0x/i.test(text) || /^\d+$/.test(text) ? text : '0x' + text);
           const ms = ft / 10000n - EPOCH_DIFF;
           date = new Date(Number(ms));
         } else {
@@ -130,7 +131,7 @@ tool({
 
 tool({
   id: 'utc-local', cat: CAT, name: 'UTC ↔ 로컬 / 시간대 변환',
-  desc: '한 시각을 여러 시간대(UTC, 서울, 뉴욕 등)로 표시합니다.',
+  desc: '한 시각을 서울·뉴욕 등 여러 시간대로 비교합니다.',
   keywords: 'utc local timezone convert offset',
   render(root) {
     const ZONES = [['UTC', 'UTC'], ['Asia/Seoul', '서울'], ['Asia/Tokyo', '도쿄'], ['Asia/Shanghai', '상하이'], ['Asia/Kolkata', '뉴델리'], ['Europe/London', '런던'], ['Europe/Paris', '파리'], ['America/New_York', '뉴욕'], ['America/Los_Angeles', 'LA'], ['America/Chicago', '시카고'], ['Australia/Sydney', '시드니']];
@@ -153,7 +154,7 @@ tool({
 
 tool({
   id: 'stopwatch', cat: CAT, name: '스톱워치 / 타이머',
-  desc: '스톱워치와 카운트다운 타이머를 제공합니다.',
+  desc: '경과 시간과 랩을 기록하거나 카운트다운을 시작합니다.',
   keywords: 'stopwatch timer countdown chronometer',
   render(root) {
     // 스톱워치
@@ -214,7 +215,8 @@ function parseDay(s) {
   s = s.trim();
   const m = s.match(/^(\d{4})[-./년\s]+(\d{1,2})[-./월\s]+(\d{1,2})/);
   const d = m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(s);
-  if (isNaN(d)) throw new Error(`인식할 수 없는 날짜입니다: ${s} (예: 2026-12-25)`);
+  if (isNaN(d) || (m && (d.getMonth() + 1 !== +m[2] || d.getDate() !== +m[3])))
+    throw new Error(`인식할 수 없는 날짜입니다: ${s} (예: 2026-12-25)`);
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 }
 const DOW = ['일', '월', '화', '수', '목', '금', '토'];
@@ -246,8 +248,8 @@ function weekdaysBetween(a, days) {
 
 tool({
   id: 'date-calc', cat: CAT, name: '날짜 계산기 (D-day / 더하기)',
-  desc: '두 날짜의 차이(D-day, 영업일)를 구하거나 날짜에 일/주/개월/년을 더하고 뺍니다.',
-  keywords: 'date calculator dday diff add subtract days between 디데이',
+  desc: '두 날짜의 차이를 구하거나 기준일에 기간을 더하고 뺍니다.',
+  keywords: 'date calculator dday diff add subtract days between 디데이 영업일',
   render(root) {
     const today = new Date();
     const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -264,12 +266,14 @@ tool({
       process(_, o) {
         const a = parseDay(o.a);
         if (o.mode === 'add') {
-          const n = Math.trunc(+o.n) || 0;
+          const n = Number(o.n);
+          if (!o.n || !Number.isInteger(n)) throw new Error('더할 값은 정수로 입력하세요.');
           let r;
           if (o.unit === 'd') r = new Date(a.getFullYear(), a.getMonth(), a.getDate() + n);
           else if (o.unit === 'w') r = new Date(a.getFullYear(), a.getMonth(), a.getDate() + n * 7);
           else if (o.unit === 'm') r = addMonthsClamp(a, n);
           else r = addMonthsClamp(a, n * 12);
+          if (isNaN(r)) throw new Error('계산 결과가 날짜 범위를 넘습니다.');
           const unitLabel = { d: '일', w: '주', m: '개월', y: '년' }[o.unit];
           return kvTable([
             ['계산', `${fmtDay(a)} ${n >= 0 ? '+' : ''}${n}${unitLabel}`],

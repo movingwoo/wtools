@@ -25,7 +25,10 @@ export { expect };
 
 export async function openTool(page, id) {
   await page.goto('/#/tool/' + id);
-  await page.locator('.tool-header h1').waitFor({ state: 'visible' });
+  await page.locator(`#nav a.active[data-id="${id}"]`).first().waitFor({ state: 'attached' });
+  await page.locator('.tool-body[aria-busy="false"]').waitFor();
+  await expect(page.locator('.tool-load-error')).toHaveCount(0);
+  test.info().annotations.push({ type: 'tool', description: id });
 }
 
 // 한 도구 화면의 makeIO 블록. index는 도구가 makeIO를 여러 번 쓸 때(JWT 등) 순번.

@@ -2,17 +2,6 @@
 // 브라우저 코드, 서비스 워커, scripts/validate_static.py가 이 파일을 함께 사용한다.
 globalThis.WTOOLS_DEPENDENCIES = {
   "cdn": {
-    "bcrypt": {
-      "package": "bcryptjs",
-      "version": "2.4.3",
-      "url": "https://cdn.jsdelivr.net/npm/bcryptjs@2.4.3/dist/bcrypt.min.js",
-      "integrity": "sha384-qGFE4FIJLgCFuYs3nzg39XpCtvT5AZUhaBdjB3e1+vpKQa03AkyWOyBSFb9OcQ/g",
-      "license": "MIT",
-      "kind": "script",
-      "tools": [
-        "js/tools/cryptotools.js"
-      ]
-    },
     "hashWasm": {
       "package": "hash-wasm",
       "version": "4.12.0",

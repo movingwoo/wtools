@@ -416,18 +416,12 @@ tool({
   },
 });
 
-async function pbkdf2(password, salt, iterations, hash, length) {
-  const key = await crypto.subtle.importKey('raw', strToBytes(password), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations, hash }, key, length * 8);
-  return new Uint8Array(bits);
-}
-
 tool({
   id: 'password-hash', cat: CAT, name: '비밀번호 해시 생성 / 검증',
   desc: 'Argon2, PBKDF2, bcrypt로 비밀번호 해시를 생성하고 검증합니다.',
   keywords: 'password hash pbkdf2 bcrypt argon2 argon2id salt verify 비밀번호 해시 검증',
   render(root) {
-    makeIO(root, {
+    const io = makeIO(root, {
       inputs: [
         { id: 'password', label: '비밀번호', rows: 2, value: 'correct horse battery staple' },
         { id: 'encoded', label: '검증할 해시 (검증 시)', rows: 3, placeholder: '$argon2id$v=19$... 또는 $pbkdf2-sha256$... 또는 $2b$...' },
@@ -436,13 +430,14 @@ tool({
         { id: 'alg', label: '알고리즘', type: 'select', values: [['argon2id', 'Argon2id (권장)'], ['argon2i', 'Argon2i'], ['argon2d', 'Argon2d'], ['pbkdf2', 'PBKDF2-SHA-256'], ['bcrypt', 'bcrypt']] },
         { id: 'iterations', label: 'PBKDF2 반복 횟수', type: 'number', value: 310000, size: 100 },
         { id: 'bcryptCost', label: 'bcrypt Cost', type: 'number', value: 12, size: 70 },
+        { id: 'allowHighCost', label: '고비용 bcrypt 검증 허용 (Cost 16~31, 장시간 소요)', type: 'checkbox' },
         { id: 'argonMemory', label: 'Argon2 메모리(MiB)', type: 'number', value: 64, size: 80 },
         { id: 'argonTime', label: 'Argon2 반복', type: 'number', value: 3, size: 70 },
         { id: 'argonLanes', label: 'Argon2 병렬', type: 'number', value: 1, size: 70 },
       ],
       actions: [{ id: 'generate', label: '해시 생성' }, { id: 'verify', label: '검증' }],
-      autorun: false, outputRows: 5,
-      async process(v, o, action) {
+      autorun: false, outputRows: 5, cancelable: o => !o.alg.startsWith('argon2'), retryable: true,
+      async process(v, o, action, signal) {
         if (!v.password) throw new Error('비밀번호를 입력하세요.');
         if (o.alg.startsWith('argon2')) {
           requireFeature('wasm', typeof WebAssembly !== 'undefined');
@@ -467,36 +462,38 @@ tool({
             outputType: 'encoded',
           });
         }
-        if (o.alg === 'bcrypt') {
-          await loadScript(LIB.bcrypt);
-          const bcrypt = dcodeIO.bcrypt;
-          if (action === 'verify') {
-            if (!/^\$2[aby]\$/.test(v.encoded.trim())) throw new Error('올바른 bcrypt 해시를 입력하세요.');
-            return bcrypt.compareSync(v.password, v.encoded.trim()) ? '✔ 비밀번호가 일치합니다.' : '✘ 비밀번호가 일치하지 않습니다.';
-          }
-          const cost = Math.trunc(+o.bcryptCost);
-          if (cost < 4 || cost > 15) throw new Error('bcrypt Cost는 4~15로 입력하세요.');
-          return bcrypt.hashSync(v.password, bcrypt.genSaltSync(cost));
-        }
-        if (action === 'verify') {
-          const m = v.encoded.trim().match(/^\$pbkdf2-sha256\$(\d+)\$([A-Za-z0-9_-]+)\$([A-Za-z0-9_-]+)$/);
-          if (!m) throw new Error('올바른 PBKDF2 해시를 입력하세요.');
-          const salt = b64ToBytes(m[2]);
-          const actual = await pbkdf2(v.password, salt, +m[1], 'SHA-256', b64ToBytes(m[3]).length);
-          const expected = b64ToBytes(m[3]);
-          let diff = actual.length ^ expected.length;
-          for (let i = 0; i < Math.min(actual.length, expected.length); i++) diff |= actual[i] ^ expected[i];
-          return diff === 0 ? '✔ 비밀번호가 일치합니다.' : '✘ 비밀번호가 일치하지 않습니다.';
-        }
-        const iterations = Math.trunc(+o.iterations);
-        if (iterations < 10000 || iterations > 5000000) throw new Error('PBKDF2 반복 횟수는 10,000~5,000,000으로 입력하세요.');
-        const salt = crypto.getRandomValues(new Uint8Array(16));
-        const hash = await pbkdf2(v.password, salt, iterations, 'SHA-256', 32);
-        const b64url = (b) => bytesToB64(b).replace(/=+$/g, '').replace(/\+/g, '-').replace(/\//g, '_');
-        return `$pbkdf2-sha256$${iterations}$${b64url(salt)}$${b64url(hash)}`;
+        const bcrypt = o.alg === 'bcrypt';
+        const encoded = action === 'verify' ? v.encoded.trim() : undefined;
+        if (bcrypt && encoded !== undefined && encoded.length !== 60) throw new Error('올바른 bcrypt 해시를 입력하세요.');
+        // One extra code unit preserves a surrogate pair crossing the byte boundary.
+        const key = strToBytes(bcrypt ? v.password.slice(0, 73) : v.password);
+        try {
+          const result = await runCrypto(o.alg, {
+            operation: action, key, encoded, cost: Number(o.bcryptCost), allowHighCost: o.allowHighCost,
+            iterations: Math.trunc(+o.iterations),
+          }, signal, percent => { io.status.textContent = 'bcrypt 계산 중… ' + percent + '%'; });
+          if (action === 'generate') return result;
+          return result ? '✔ 비밀번호가 일치합니다.' : '✘ 비밀번호가 일치하지 않습니다.';
+        } finally { key.fill(0); }
       },
       note: '비밀번호와 해시는 브라우저 밖으로 전송되지 않습니다. 새로 만드는 서비스라면 Argon2id를, bcrypt를 쓴다면 Cost 10~12를 권장합니다. 메모리를 크게 잡으면 계산에 몇 초가 걸릴 수 있습니다.',
     });
+    const { password, encoded } = io.inputEls;
+    const { alg, allowHighCost } = io.optEls;
+    const warning = h('div', { class: 'note hidden', role: 'alert' },
+      'bcrypt는 UTF-8 기준 앞 72바이트만 사용합니다. 뒤쪽만 다른 비밀번호도 일치할 수 있습니다.');
+    password.after(warning);
+    function updateBcrypt() {
+      const active = alg.value === 'bcrypt';
+      warning.classList.toggle('hidden', !active || strToBytes(password.value.slice(0, 73)).length <= 72);
+      allowHighCost.checked = false;
+      allowHighCost.closest('.opt-item').classList.toggle('hidden',
+        !active || !/^\$2[aby]\$(1[6-9]|2\d|3[01])\$/.test(encoded.value.trim()));
+    }
+    alg.addEventListener('change', updateBcrypt);
+    password.addEventListener('input', updateBcrypt);
+    encoded.addEventListener('input', updateBcrypt);
+    updateBcrypt();
   },
 });
 

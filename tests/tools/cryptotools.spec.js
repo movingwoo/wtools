@@ -1,6 +1,6 @@
 // 암호화 / 복호화 도구 정밀 테스트.
 // 결정적 벡터(NIST AES-GCM, AES-CBC, RFC 4226 HOTP, PBKDF2 고정 솔트)와
-// 왕복(암호화→복호화) 검증을 함께 사용한다. bcrypt·OpenPGP.js의
+// 왕복(암호화→복호화) 검증을 함께 사용한다. TweetNaCl.js·OpenPGP.js의
 // CDN 및 로컬 지연 로드 경로도 함께 검증한다.
 import { sign, verify } from 'node:crypto';
 import { rfc6238Secret } from '../fixtures.js';
@@ -77,6 +77,39 @@ const cases = [
     name: 'xor-brute: 단일 바이트 키 복원', tool: 'xor-brute',
     inputs: '0a272e2e2d6e62152d302e2663',
     htmlContains: ['0x42', 'Hello, World!'],
+  },
+
+  // Go x/crypto/bcrypt TestBcryptingIsCorrect 및 bcryptjs 2.4.3과 Go가 일치한 UTF-8 경계값.
+  ...[
+    ['Go 공개 벡터', 'allmine', '$2a$10$XajjQvNhvvRt5GSeFk1xFeyqRrsxkhBkUiQeg0dt.wU1qD4aFDcga'],
+    ['$2b$와 양 끝 공백', 'abc', '  $2b$05$REsIoahl/gTCW2IfuL98FOFRLWn4zcKsxN2IlEulQfA5j/Q5SWYsm\n'],
+    ['$2y$ 한글 72바이트', '한'.repeat(24), '$2y$06$g4pH4.akPUQBmqFe9v27V.qppQybsFRkSTZzhSRy9CifySSuRcWGm'],
+    ['72바이트 뒤는 무시', '한'.repeat(24) + 'x', '$2y$06$g4pH4.akPUQBmqFe9v27V.qppQybsFRkSTZzhSRy9CifySSuRcWGm'],
+    ['이모지 중간에서 72바이트', '한'.repeat(23) + 'ab🎁', '$2a$04$wsiGHyXjfINA2O.dNjz6kuYxvdQ.NFvxAn.JKapl3CeGJkSbTx5bS'],
+  ].map(([name, password, hash]) => ({
+    name: 'password-hash: bcrypt ' + name, tool: 'password-hash', options: { '알고리즘': 'bcrypt', 'bcrypt Cost': 4 },
+    inputs: [password, hash], action: '검증', output: '✔ 비밀번호가 일치합니다.',
+  })),
+  ...[3, 16].map(cost => ({
+    name: 'password-hash: bcrypt 생성 Cost 범위 밖 ' + cost, tool: 'password-hash',
+    options: { '알고리즘': 'bcrypt', 'bcrypt Cost': cost }, action: '해시 생성', error: 'bcrypt Cost는 4~15로 입력하세요.',
+  })),
+  {
+    name: 'password-hash: bcrypt 빈 비밀번호 거부', tool: 'password-hash', options: { '알고리즘': 'bcrypt' },
+    inputs: [''], action: '해시 생성', error: '비밀번호를 입력하세요.',
+  },
+  {
+    name: 'password-hash: bcrypt 미지원 버전 거부', tool: 'password-hash', options: { '알고리즘': 'bcrypt' },
+    inputs: ['abc', '$2x$05$REsIoahl/gTCW2IfuL98FOFRLWn4zcKsxN2IlEulQfA5j/Q5SWYsm'], action: '검증',
+    error: '올바른 bcrypt 해시를 입력하세요.',
+  },
+  {
+    name: 'password-hash: bcrypt 해시 잘림 거부', tool: 'password-hash', options: { '알고리즘': 'bcrypt' },
+    inputs: ['abc', '$2b$04$......................'], action: '검증', error: '올바른 bcrypt 해시를 입력하세요.',
+  },
+  {
+    name: 'password-hash: bcrypt 정수가 아닌 Cost 거부', tool: 'password-hash',
+    options: { '알고리즘': 'bcrypt', 'bcrypt Cost': '4.5' }, action: '해시 생성', error: 'bcrypt Cost는 4~15로 입력하세요.',
   },
 
   // PBKDF2 — 고정 솔트 해시에 대한 검증 (node 교차 검증)
@@ -378,23 +411,55 @@ test('password-hash: PBKDF2 생성 후 검증 왕복', async ({ page }) => {
   await expect(out).toHaveValue('✔ 비밀번호가 일치합니다.');
 });
 
-// bcrypt 생성 → 검증 왕복 (CDN bcrypt 라이브러리 로드 포함)
+// bcrypt 생성 → 검증 왕복 (자체 bcrypt Worker 지연 로드 포함)
 test('password-hash: bcrypt 생성 후 검증 왕복', async ({ page }) => {
   await openTool(page, 'password-hash');
   const io = ioSection(page);
   await setOption(io, '알고리즘', 'bcrypt');
+  await expect(io.getByLabel('bcrypt Cost')).toHaveValue('12');
   await setOption(io, 'bcrypt Cost', 4); // 테스트용 최소 비용
   await fillInputs(io, ['bcrypt 테스트']);
   await clickAction(io, '해시 생성');
   const out = io.locator('textarea.out');
-  await expect(out).toHaveValue(/^\$2[aby]\$04\$/);
+  await expect(out).toHaveValue(/^\$2a\$04\$[./A-Za-z0-9]{53}$/);
   const encoded = await out.inputValue();
+  await clickAction(io, '해시 생성');
+  await expect(io).toHaveAttribute('aria-busy', 'false');
+  const next = await out.inputValue();
+  expect(next).toMatch(/^\$2a\$04\$[./A-Za-z0-9]{53}$/);
+  expect(next.slice(7, 29)).not.toBe(encoded.slice(7, 29));
   await fillInputs(io, [null, encoded]);
   await clickAction(io, '검증');
   await expect(out).toHaveValue('✔ 비밀번호가 일치합니다.');
   await fillInputs(io, ['다른 비밀번호']);
   await clickAction(io, '검증');
   await expect(out).toHaveValue('✘ 비밀번호가 일치하지 않습니다.');
+});
+
+test('password-hash: bcrypt UTF-8 경계 안내와 고비용 검증 동의는 입력에 따라 갱신한다', async ({ page }) => {
+  await openTool(page, 'password-hash');
+  const io = ioSection(page), warning = io.getByText(/UTF-8 기준 앞 72바이트/);
+  const approval = io.getByLabel(/고비용 bcrypt 검증 허용/);
+  const hash = '$2a$16$wsiGHyXjfINA2O.dNjz6kuYxvdQ.NFvxAn.JKapl3CeGJkSbTx5bS';
+  await fillInputs(io, ['한'.repeat(24) + 'x', hash]);
+  await expect(warning).toBeHidden();
+  await setOption(io, '알고리즘', 'bcrypt');
+  await expect(warning).toBeVisible();
+  await clickAction(io, '검증');
+  await expect(io.locator('textarea.out')).toHaveValue(/^⚠ Cost 16 이상/);
+  await approval.check();
+  await clickAction(io, '검증');
+  await expect(io.locator('.io-status')).toContainText('bcrypt 계산 중');
+  await clickAction(io, '취소');
+  await expect(io.locator('textarea.out')).toHaveValue('작업이 취소되었습니다.');
+  await fillInputs(io, ['한'.repeat(24)]);
+  await expect(warning).toBeHidden();
+  await expect(approval).not.toBeChecked();
+  await fillInputs(io, ['a'.repeat(71) + '🎁', '']);
+  await expect(warning).toBeVisible();
+  await expect(approval).toBeHidden();
+  await setOption(io, '알고리즘', 'pbkdf2');
+  await expect(warning).toBeHidden();
 });
 
 // RSA 키 생성 → 암호화/복호화 → 서명/검증 통합 (WebCrypto Worker 포함)

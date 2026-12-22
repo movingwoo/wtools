@@ -696,7 +696,7 @@ cfg = {
   outputHTML: bool, outputRows, autorun (기본 true), runOnLoad (기본 false), note,
   transferOutput: {id, when?: ({result,input,opts,actionId}) => bool,
                    value?: ({result,input,opts,actionId}) => string},
-  cancelable: bool, retryable: bool, largeInputThreshold (기본 1,000,000자, false면 경고 안 함)
+  cancelable: bool | (opts, actionId) => bool, retryable: bool, largeInputThreshold (기본 1,000,000자, false면 경고 안 함)
 }
 ------------------------------------------------ */
 export function makeIO(root, cfg) {
@@ -925,8 +925,8 @@ export function makeIO(root, cfg) {
     wrap.setAttribute('aria-busy', String(value));
     actionButtons.forEach((button) => { button.disabled = value; });
     if (cancelButton) {
-      cancelButton.classList.toggle('hidden', !value);
-      cancelButton.disabled = !value;
+      cancelButton.classList.toggle('hidden', !value || !controller);
+      cancelButton.disabled = !value || !controller;
     }
     status.classList.toggle('active', value || !!message);
     status.classList.toggle('error', !value && message.startsWith('처리 실패:'));
@@ -964,8 +964,9 @@ export function makeIO(root, cfg) {
     lastInput = arg;
     lastOpts = opts;
     let isAsync = false;
-    controller = cfg.cancelable ? new AbortController() : null;
     try {
+      const cancelable = typeof cfg.cancelable === 'function' ? cfg.cancelable(opts, lastAction) : cfg.cancelable;
+      controller = cancelable ? new AbortController() : null;
       let res = cfg.process(arg, opts, lastAction, controller?.signal);
       if (res && typeof res.then === 'function') {
         isAsync = true;

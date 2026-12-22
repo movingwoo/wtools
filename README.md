@@ -152,7 +152,10 @@ scripts/            의존성 없는 저장소·정적 사이트 검증 스크�
 DEVELOPMENT_GUIDE.md 구현 구조, 크기 예산, 의존성 교체 및 릴리즈 규칙
 ```
 
-브라우저가 CDN에서 불러오는 라이브러리는 bcryptjs, hash-wasm, TweetNaCl.js 세 개입니다. 필요한 기능을 실행할 때만 불러오고 SRI로 무결성을 확인합니다.
+브라우저가 CDN에서 불러오는 라이브러리는 hash-wasm과 TweetNaCl.js 두 개입니다. 필요한 기능을 실행할 때만 불러오고 SRI로 무결성을 확인합니다.
+비밀번호 해시 도구는 자체 bcrypt와 WebCrypto PBKDF2를 취소 가능한 Worker에서 실행합니다.
+**bcrypt는 UTF-8 기준 앞 72바이트만 사용합니다.** 이 범위를 넘으면 경고를 표시하며, 뒤쪽만 다른 비밀번호도 일치할 수 있습니다.
+새 bcrypt 해시의 Cost는 4~15(기본 12)입니다. 기존 해시의 Cost가 16 이상이면 긴 계산을 시작하기 전에 고비용 검증을 허용해야 합니다.
 RSA 키 생성·서명, JWT 서명·검증과 인증서 도구는 WebCrypto와 자체 공개키 모듈을 사용합니다.
 WebCrypto 작업은 HTTPS 또는 localhost에서 실행하세요. CSR 생성은 RSA 2048비트 이상과 EC P-256·P-384·P-521을 지원합니다.
 인증서 체인 검증은 로컬에서 실행하며, 온라인 검사를 직접 선택한 경우에만 AIA·OCSP·CRL 주소로 요청합니다.

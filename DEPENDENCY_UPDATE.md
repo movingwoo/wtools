@@ -275,6 +275,14 @@ supplied file with the historical SRI hash and never downloads or ships it.
 
 All ten consumers of jsrsasign 11.1.5 now use WebCrypto and lazy first-party modules.
 The runtime registry and static validation no longer require the CDN script. The service
-worker retires external cache v18 on activation. The other three CDN scripts still need
-jsDelivr and their SRI pins. See [the PKI implementation notes](js/lib/pki/pki.md) for
+worker retired external cache v18 with this change.
+See [the PKI implementation notes](js/lib/pki/pki.md) for
 supported formats, validation boundaries, interoperability checks and size measurements.
+
+## First-party bcrypt replacement
+
+The password hash tool no longer loads bcryptjs 2.4.3. It reuses the local Blowfish
+implementation and its generated constants. External cache v20 drops the old script
+and keeps verified copies of hash-wasm and TweetNaCl.js, the two remaining CDN assets.
+See [the bcrypt implementation notes](js/lib/crypto/bcrypt.md) for format compatibility,
+cost limits, test evidence and size measurements.

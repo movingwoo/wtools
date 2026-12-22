@@ -84,7 +84,9 @@ python3 -m http.server 8000
 
 ## 검사
 
-다음 명령은 외부 패키지 없이 도구 ID와 카테고리, 로컬 모듈 가져오기, 테스트 의존성 버전·무결성, 정적 자산 및 서비스 워커 앱 셸을 검사합니다.
+다음 명령은 외부 패키지 없이 도구 ID와 카테고리, 테스트 의존성 버전·무결성, 정적 자산과 서비스 워커 캐시 목록을 검사합니다.
+HTML과 CSP, 모듈·Worker 경로를 확인하고 외부 코드 로드나 제3자 배포본이 들어오면 실패합니다.
+표준 데이터, FIGlet 글꼴, EFF 단어 목록과 사용자가 실행하는 DNS·인증서 조회는 그대로 지원합니다.
 
 ```bash
 python3 scripts/validate_static.py
@@ -102,8 +104,9 @@ npx playwright test --project=chromium
 
 CI와 동일한 세 브라우저 구성을 검사하려면 `npx playwright install chromium firefox webkit`으로 브라우저를 설치한 뒤 `npx playwright test`를 실행합니다.
 
-GitHub Actions는 모든 PR과 `main` 브랜치 푸시에서 정적 검사, JavaScript 구문 검사, 공백 오류 검사와 HTTP 앱 셸 스모크 테스트를 실행합니다. 브라우저 검사는 하나의 고정된 컨테이너에서 Chromium 전체 테스트와 Firefox 및 WebKit 핵심 스모크 테스트를 순차적으로 실행합니다.
-`main` 검증과 별도로 공식 GitHub Pages Actions가 저장소 루트의 정적 사이트를 배포합니다.
+GitHub Actions는 모든 PR과 `main` 브랜치 푸시에서 정적 검사, JavaScript 구문 검사, 공백 오류 검사와 배포 ZIP의 SHA-256 및 HTTP 응답 검사를 실행합니다.
+고정된 컨테이너에서 Chromium 전체 테스트와 Firefox·WebKit 핵심 테스트를 실행하며 배포 목록 밖의 스크립트와 스타일 요청도 확인합니다.
+GitHub Pages는 배포 직전에 정적 검사를 다시 실행하고 `tests/`와 `scripts/`를 제외한 사이트 파일과 문서를 게시합니다.
 
 매주 정기 호환성 잡은 digest로 고정한 Playwright 1.32.3 컨테이너의 Chromium 112
 (Chrome 110에 가장 가까운 제공 엔진)·WebKit 16.4와 Playwright 1.36.0 컨테이너의 Firefox 115에서
@@ -113,7 +116,7 @@ Linux CI에서 실행할 수 없어 같은 버전의 Playwright WebKit을 대리
 
 도구는 외부 런타임 라이브러리 없이 브라우저 API와 자체 모듈로 실행됩니다.
 브라우저 테스트에서는 외부 요청을 모의 응답으로 처리하고 매일 야간 검사에서 운영 보안 헤더를 확인합니다.
-테스트 의존성 등록부와 점검 절차는 [DEPENDENCY_UPDATE.md](DEPENDENCY_UPDATE.md)를 참고하세요.
+테스트 패키지는 [테스트 전용 등록부](https://github.com/movingwoo/wtools/blob/main/tests/dependencies.json)에 고정하며 매일, 수동 점검 시, 릴리즈 전에 감사를 실행합니다. 갱신 절차는 [DEPENDENCY_UPDATE.md](DEPENDENCY_UPDATE.md)를 참고하세요.
 의존성·표준 점검은 GitHub Actions에서 `Monthly dependency and standards review` → `Run workflow`를 선택해 수동으로만 실행합니다.
 이 작업은 테스트 패키지를 npm·OSV·GitHub Advisory와 함께 감사하고,
 WHATWG 압축 표준·관련 WPT·RFC 1950/1951/1952/7932/9841 본문과 정오표·PKWARE ZIP APPNOTE·LZMA 규격을 최신 검토본과 대조하며,
@@ -136,7 +139,6 @@ PR마다 로컬 데이터 해시를 검사하고, Worker는 사전 다운로드�
 index.html          진입점 (사이드바 + 콘텐츠 영역)
 css/style.css       스타일 (시스템 연동 + 수동 라이트/다크)
 js/core.js          도구 등록 프레임워크 + 공통 UI 빌더 + 유틸
-js/dependencies.js  테스트 패키지 버전·SHA-512·라이선스 등록부
 js/main.js          해시 기반 라우터 / 사이드바 / 홈 화면
 js/tool-manifest.js 검색·홈용 도구 메타데이터와 지연 로드 모듈 매핑(자동 생성)
 js/theme.js         초기 테마 적용 + 시스템/라이트/다크 전환
@@ -147,6 +149,7 @@ assets/             아이콘·이미지·글꼴·표준 데이터와 단어 목
 manifest.json       PWA 매니페스트 (설치, 아이콘, 테마 색상)
 sw.js               서비스워커; 최소 shell 사전 캐시 + 사용한 도구의 runtime 캐시
 tests/              Playwright 브라우저 테스트 (CI 전용, 자체 package.json — 사이트 배포와 무관)
+tests/dependencies.json  Playwright·axe-core 버전·SHA-512·라이선스 등록부
 scripts/            의존성 없는 저장소·정적 사이트 검증 스크립트
 .github/workflows/  PR 검사, Pages 배포, nightly 운영 점검, 최소 브라우저 점검, 수동 의존성·표준 점검
 DEVELOPMENT_GUIDE.md 구현 구조, 크기 예산, 의존성 교체 및 릴리즈 규칙

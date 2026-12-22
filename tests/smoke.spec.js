@@ -135,10 +135,14 @@ test('검색 및 공유 메타데이터와 크롤러 문서를 제공한다', as
   expect(await notFound.text()).toContain('페이지를 찾을 수 없습니다');
 });
 
-test('CSP가 \'unsafe-eval\' 없이 적용된다', async ({ page }) => {
+test('앱 셸에 테스트 등록부와 외부 실행 코드 허용이 없다', async ({ page }) => {
   await page.goto('/');
   const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
-  expect(policy).toBeTruthy();
+  expect(await page.evaluate(() => 'WTOOLS_DEPENDENCIES' in globalThis)).toBe(false);
+  const directives = policy.split(';').map(value => value.trim());
+  expect(directives).toEqual(expect.arrayContaining([
+    "script-src 'self'", "worker-src 'self'", "font-src 'none'",
+  ]));
   expect(policy).not.toContain("'unsafe-eval'");
   expect(policy).not.toContain("'wasm-unsafe-eval'");
 });

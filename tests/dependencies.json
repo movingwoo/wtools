@@ -1,7 +1,4 @@
-// 테스트 의존성은 scripts/validate_static.py가 잠금 파일과 대조한다.
-globalThis.WTOOLS_DEPENDENCIES = {
-  "cdn": {},
-  "vendored": {},
+{
   "tests": {
     "playwright": {
       "package": "@playwright/test",
@@ -21,9 +18,4 @@ globalThis.WTOOLS_DEPENDENCIES = {
     }
   },
   "reviewed": "2026-09-04"
-};
-
-Object.freeze(globalThis.WTOOLS_DEPENDENCIES.cdn);
-Object.freeze(globalThis.WTOOLS_DEPENDENCIES.vendored);
-Object.freeze(globalThis.WTOOLS_DEPENDENCIES.tests);
-Object.freeze(globalThis.WTOOLS_DEPENDENCIES);
+}

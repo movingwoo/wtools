@@ -10,10 +10,11 @@ import sys
 import zipfile
 from pathlib import Path, PurePosixPath
 
+from runtime_assets import asset_path, parse_inventory
+from runtime_code import check_runtime_code
+
 
 ROOT = Path(__file__).resolve().parents[1]
-APP_SHELL_PATTERN = re.compile(r"const (?:APP_SHELL|RUNTIME_ASSETS) = \[(.*?)\];", re.DOTALL)
-APP_SHELL_REF_PATTERN = re.compile(r"'([^']+)'")
 VERSION_PATTERN = re.compile(
   r'v\d+\.\d+\.\d+'
   r'(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?'
@@ -30,34 +31,18 @@ ZIP_TIMESTAMP = (1980, 1, 1, 0, 0, 0)
 
 def app_shell_files() -> list[Path]:
   source = (ROOT / 'sw.js').read_text(encoding='utf-8')
-  matches = APP_SHELL_PATTERN.findall(source)
-  if len(matches) != 2:
-    raise ValueError('sw.js에서 APP_SHELL 목록을 찾지 못했습니다.')
-
-  files: set[Path] = set()
-  for ref in APP_SHELL_REF_PATTERN.findall("\n".join(matches)):
-    if ref == './':
-      continue
-    if not ref.startswith('./'):
-      raise ValueError(f'APP_SHELL의 로컬 경로 형식이 올바르지 않습니다: {ref}')
-    relative = Path(ref.removeprefix('./'))
-    target = (ROOT / relative).resolve()
-    try:
-      target.relative_to(ROOT)
-    except ValueError as error:
-      raise ValueError(f'APP_SHELL 경로가 저장소 밖을 가리킵니다: {ref}') from error
-    if not target.is_file():
-      raise FileNotFoundError(f'릴리즈에 포함할 파일이 없습니다: {relative}')
-    files.add(relative)
+  shell, runtime = parse_inventory(source)
+  files = [asset_path(ROOT, ref).relative_to(ROOT) for ref in shell + runtime if ref != './']
   return sorted(files, key=lambda path: path.as_posix())
 
 
 def release_files() -> list[Path]:
-  files = set(app_shell_files())
+  files = app_shell_files()
+  check_runtime_code(ROOT, files)
   for relative in DOCUMENTS:
     if not (ROOT / relative).is_file():
       raise FileNotFoundError(f'릴리즈에 포함할 문서가 없습니다: {relative}')
-    files.add(relative)
+    files.append(relative)
   return sorted(files, key=lambda path: path.as_posix())
 
 

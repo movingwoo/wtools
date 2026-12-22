@@ -23,7 +23,7 @@ python3 -m http.server 8000
 
 Ed25519·PGP와 해시 도구는 릴리즈에 포함된 JavaScript와 Worker, 브라우저 API를 사용합니다.
 외부 라이브러리를 내려받을 필요가 없습니다. WebCrypto를 사용하려면 HTTPS 또는 localhost에서 여세요.
-DNS over HTTPS 조회처럼 네트워크 요청 자체가 기능인 도구도 인터넷 연결이 필요합니다.
+DNS over HTTPS 조회와 사용자가 선택한 인증서 온라인 검사(AIA·OCSP·CRL)는 인터넷 연결이 필요합니다.
 어떤 입력이 외부로 전송되는지는 해당 도구 화면에서 안내합니다.
 
 ## 운영 보안 응답 헤더
@@ -37,6 +37,10 @@ X-Frame-Options: DENY
 Referrer-Policy: strict-origin-when-cross-origin
 Permissions-Policy: camera=(self), geolocation=(), microphone=(), payment=(), usb=()
 ```
+
+앱의 CSP는 같은 출처의 스크립트와 Worker만 허용합니다. 호스팅 서비스가 외부 분석 스크립트를
+삽입하면 브라우저가 이를 차단합니다. Cloudflare Web Analytics를 사용하는 경우에도 동일합니다.
+FIGlet 글꼴은 텍스트 파일로 읽으며 별도 웹 폰트가 필요 없습니다.
 
 Cloudflare JavaScript Detections는 HTML에 `/cdn-cgi/` 부트스트랩을 자동 삽입합니다.
 Free 플랜에서는 이 기능을 따로 끌 수 없으며 Bot Fight Mode를 꺼도 삽입될 수 있습니다.

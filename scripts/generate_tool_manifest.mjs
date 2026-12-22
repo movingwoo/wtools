@@ -16,10 +16,9 @@ const manifests = [];
 for (const name of modules) {
   const before = new Set(core.tools.map((item) => item.id));
   const modulePath = resolve(root, `js/tools/${name}.js`);
-  const source = await readFile(modulePath, 'utf8');
   await import(pathToFileURL(modulePath));
   for (const tool of core.tools.filter((item) => !before.has(item.id))) {
-    const plain = JSON.parse(JSON.stringify({
+    manifests.push({
       id: tool.id,
       cat: tool.cat,
       name: tool.name,
@@ -27,11 +26,7 @@ for (const name of modules) {
       keywords: tool.keywords || '',
       externalRequest: tool.externalRequest,
       transfer: tool.transfer,
-    }));
-    manifests.push({
-      ...plain,
       module: `./tools/${name}.js`,
-      externalLibrary: /\b(?:loadScript|loadCss|loadModule|vendorUrl)\s*\(/.test(source),
     });
   }
 }

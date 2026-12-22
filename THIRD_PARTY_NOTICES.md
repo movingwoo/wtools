@@ -147,4 +147,4 @@ Ed25519와 X25519의 곡선 상수는 [RFC 8032](https://www.rfc-editor.org/rfc/
 
 정적 사이트 배포물에는 포함되지 않으며 CI에서만 사용합니다. Playwright 1.62.1은
 Apache-2.0, axe-core 4.10.3은 MPL-2.0 라이선스입니다. npm 배포본 URL과 SHA-512는
-`js/dependencies.js`와 `tests/package-lock.json`에서 함께 검증합니다.
+`tests/dependencies.json`과 `tests/package-lock.json`에서 함께 검증합니다.

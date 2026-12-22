@@ -8,27 +8,24 @@ import hashlib
 import re
 from pathlib import Path
 
+from runtime_assets import asset_path, parse_inventory
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SW_PATH = ROOT / 'sw.js'
 REVISION_PATTERN = re.compile(r"const CACHE_REVISION = '([0-9a-f]+|pending)';")
-SHELL_PATTERN = re.compile(r'const (?:APP_SHELL|RUNTIME_ASSETS) = \[(.*?)\];', re.DOTALL)
 
 
-def expected_revision(source: str) -> str:
-  matches = SHELL_PATTERN.findall(source)
-  if len(matches) != 2:
-    raise ValueError('sw.js에서 APP_SHELL을 찾지 못했습니다.')
+def expected_revision(source: str, root: Path | None = None) -> str:
+  shell, runtime = parse_inventory(source)
   digest = hashlib.sha256()
-  for ref in re.findall(r"'([^']+)'", "\n".join(matches)):
+  for ref in shell + runtime:
     if ref == './':
       continue
     relative = ref.removeprefix('./')
-    path = ROOT / relative
-    if not path.is_file():
-      raise ValueError(f'앱 셸 파일이 없습니다: {relative}')
+    path = asset_path(root or ROOT, ref)
     data = path.read_bytes()
-    if path == SW_PATH:
+    if relative == 'sw.js':
       data = REVISION_PATTERN.sub("const CACHE_REVISION = '<revision>';", data.decode()).encode()
     digest.update(relative.encode())
     digest.update(b'\0')
@@ -45,7 +42,10 @@ def main() -> int:
   current_match = REVISION_PATTERN.search(source)
   if not current_match:
     raise SystemExit('sw.js에서 CACHE_REVISION을 찾지 못했습니다.')
-  expected = expected_revision(source)
+  try:
+    expected = expected_revision(source)
+  except (ValueError, OSError) as error:
+    raise SystemExit(str(error)) from error
   current = current_match.group(1)
   if current == expected:
     print(f'서비스 워커 캐시 revision 확인 완료: {expected}')

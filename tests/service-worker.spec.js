@@ -148,7 +148,7 @@ test('LZMA CDN 캐시를 제거하고 자체 Worker 코덱이 오프라인에서
 test('설치 시 검증된 자산만 캐시하고 이전 버전 캐시를 삭제한다', async ({ page, context }) => {
   await page.goto('/404.html');
   await page.evaluate(async url => {
-    await caches.open('wtools-shell-v0');
+    await (await caches.open('wtools-shell-v0')).put('/js/dependencies.js', new Response('obsolete'));
     await caches.open('unrelated');
     await (await caches.open('wtools-external-v21')).put(url, new Response('obsolete'));
   }, REMOVED_NACL_URL);
@@ -192,6 +192,16 @@ test('설치 시 검증된 자산만 캐시하고 이전 버전 캐시를 삭제
     jsonSchemaEnginePath: JSON_SCHEMA_ENGINE_PATH,
   });
   expect(state.keys).not.toContain('wtools-shell-v0');
+  expect(await page.evaluate(async () => {
+    const unlisted = '/js/core.js?unlisted=1';
+    const response = await fetch(unlisted);
+    return {
+      online: response.ok,
+      unlisted: !!await caches.match(unlisted),
+      registry: !!await caches.match('/js/dependencies.js'),
+      tests: !!await caches.match('/tests/dependencies.json'),
+    };
+  })).toEqual({ online: true, unlisted: false, registry: false, tests: false });
   expect(state.keys.some(key => key.startsWith('wtools-external-'))).toBe(false);
   expect(state.keys).toContain('unrelated');
   expect(state.shellName).toMatch(/^wtools-shell-[0-9a-f]{12}$/);
@@ -491,11 +501,10 @@ test('jsrsasign 제거 후 이전 CDN 캐시를 비우고 PKI Worker를 오프�
   await page.goto('/');
   await waitForControl(page);
   const state = await page.evaluate(async url => ({
-    registered: 'jsrsasign' in globalThis.WTOOLS_DEPENDENCIES.cdn,
     cached: !!await caches.match(url),
     worker: !!await caches.match('/js/workers/pki.js'),
   }), oldUrl);
-  expect(state).toEqual({ registered: false, cached: false, worker: false });
+  expect(state).toEqual({ cached: false, worker: false });
   await page.goto('/#/tool/asn1-parse');
   const input = page.locator('#content textarea.mono:not(.out)');
   const out = page.locator('#content textarea.out');
@@ -521,12 +530,11 @@ test('bcryptjs 캐시를 폐기하고 최초 오프라인 실패 후 재시도�
   await io.getByLabel('알고리즘').selectOption('bcrypt');
   await io.getByLabel('bcrypt Cost').fill('4');
   const state = await page.evaluate(async url => ({
-    registered: 'bcrypt' in globalThis.WTOOLS_DEPENDENCIES.cdn,
     stale: !!await caches.match(url),
     worker: !!await caches.match('/js/workers/password-hash.js'),
     engine: !!await caches.match('/js/lib/crypto/bcrypt.js'),
   }), REMOVED_BCRYPT_URL);
-  expect(state).toEqual({ registered: false, stale: false, worker: false, engine: false });
+  expect(state).toEqual({ stale: false, worker: false, engine: false });
 
   const output = io.locator('textarea.out');
   await context.setOffline(true);
@@ -571,10 +579,9 @@ test('hash-wasm 캐시를 폐기하고 BLAKE·xxHash와 Argon2를 각각 재시�
   await page.goto('/');
   await waitForControl(page);
   expect(await page.evaluate(async url => ({
-    registered: 'hashWasm' in globalThis.WTOOLS_DEPENDENCIES.cdn,
     stale: !!await caches.match(url), oldCache: await caches.has('wtools-external-v20'),
     loaded: !!await caches.match('/js/lib/crypto/blake2.js'),
-  }), REMOVED_HASH_URL)).toEqual({ registered: false, stale: false, oldCache: false, loaded: false });
+  }), REMOVED_HASH_URL)).toEqual({ stale: false, oldCache: false, loaded: false });
 
   // Cache the category UI without touching the new Worker.
   await page.goto('/#/tool/hash-analyze');
@@ -631,10 +638,9 @@ test('Ed25519·PGP 이전 자산 삭제, 오프라인 실패·재시도와 캐�
   await waitForControl(page);
   expect(await page.evaluate(async path => ({
     old: !!await caches.match(path),
-    runtime: Object.keys(globalThis.WTOOLS_DEPENDENCIES.cdn).concat(Object.keys(globalThis.WTOOLS_DEPENDENCIES.vendored)),
     worker: !!await caches.match('/js/workers/public-key.js'),
     pgp: !!await caches.match('/js/lib/pgp/openpgp.js'),
-  }), oldModule)).toEqual({ old: false, runtime: [], worker: false, pgp: false });
+  }), oldModule)).toEqual({ old: false, worker: false, pgp: false });
 
   await page.goto('/#/tool/ec-sign');
   const gen = page.locator('#content .io').first();

@@ -1,21 +1,25 @@
 import { limit, bytes, MAX_KEY_BYTES, MAX_CRYPTO_BYTES } from './bytes.js';
 
 const MODES = ['CBC', 'CFB', 'CTR', 'OFB', 'ECB'];
-const loaders = new Map();
-function load(path) {
-  if (!loaders.has(path)) loaders.set(path, import(path).catch((cause) => {
-    loaders.delete(path);
+
+function lazy(importer) {
+  let promise;
+  return () => promise ??= importer().catch((cause) => {
+    promise = null;
     throw new Error('암호 구현을 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요.', { cause });
-  }));
-  return loaders.get(path);
+  });
 }
+
+const loadAes = lazy(() => import('./aes.js'));
+const loadDes = lazy(() => import('./des.js'));
+const loadBlowfish = lazy(() => import('./blowfish.js'));
 
 export async function createCipher(algorithm, key, legacy = false) {
   limit(key, MAX_KEY_BYTES);
-  if (algorithm === 'AES') return (await load('./aes.js')).createAes(key);
-  if (algorithm === 'DES') return (await load('./des.js')).createDes(key);
-  if (algorithm === 'TripleDES') return (await load('./des.js')).createTripleDes(key);
-  if (algorithm === 'Blowfish') return (await load('./blowfish.js')).createBlowfish(key, { legacy });
+  if (algorithm === 'AES') return (await loadAes()).createAes(key);
+  if (algorithm === 'DES') return (await loadDes()).createDes(key);
+  if (algorithm === 'TripleDES') return (await loadDes()).createTripleDes(key);
+  if (algorithm === 'Blowfish') return (await loadBlowfish()).createBlowfish(key, { legacy });
   throw new Error('지원하지 않는 암호 알고리즘입니다.');
 }
 

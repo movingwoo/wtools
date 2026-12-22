@@ -21,8 +21,9 @@ python3 -m http.server 8000
 제공해야 합니다. 운영 환경의 보안 응답 헤더는 웹 서버나 호스팅 서비스에서 별도로
 설정해야 합니다.
 
-일부 도구는 처음 사용할 때 버전과 SRI가 고정된 classic script/CSS를 CDN에서 불러옵니다.
-동적 ESM/WASM은 릴리즈에 포함된 SHA-384 고정 사본을 사용합니다.
+TweetNaCl.js는 필요한 기능을 처음 사용할 때 버전과 SRI가 고정된 CDN에서 불러옵니다.
+OpenPGP.js는 릴리즈에 포함된 SHA-384 고정 사본을 사용합니다.
+Argon2·BLAKE·xxHash는 릴리즈에 포함된 JavaScript와 Worker만 사용합니다.
 DNS over HTTPS 조회처럼 네트워크 요청 자체가 기능인 도구도 인터넷 연결이 필요합니다.
 어떤 입력이 외부로 전송되는지는 해당 도구 화면에서 안내합니다.
 

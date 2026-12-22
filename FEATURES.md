@@ -107,7 +107,8 @@
 
 - MD2 / MD4 / MD5 (공용 자체 스트리밍 구현, 레거시 호환성 확인용, 보안 용도 비권장)
 - SHA0 / SHA1 / SHA2 (224/256/384/512) / SHA3 (FIPS 202) / Keccak-256 / RIPEMD-160 (WebCrypto 우선 + 자체 구현, 입력 최대 16 MiB, Worker·취소)
-- BLAKE2b / BLAKE2s / BLAKE3 / xxHash (키 지정 가능)
+- BLAKE2b-512·256, BLAKE2s-256, BLAKE3-256·512, xxHash64, xxHash3 64비트·128비트 (자체 구현, 입력 최대 16 MiB, Worker·진행률·취소)
+- 선택 키는 UTF-8 기준 BLAKE2b 최대 64바이트, BLAKE2s 최대 32바이트, BLAKE3 정확히 32바이트. xxHash는 키 없이 계산
 - HMAC 생성 (WebCrypto 우선 + 자체 구현, 메시지 최대 16 MiB·키 64 KiB, 큰 입력 Worker·취소)
 - 해시 분석기 (알고리즘 추정)
 - 파일 해시 (텍스트 해시와 같은 자체 엔진, 2 MiB 청크 모듈 Worker, 알고리즘별 진행률·취소, MD5/SHA 일괄 계산·전체 복사/다운로드, GNU/BSD 체크섬 목록 검증)
@@ -126,7 +127,8 @@
 - PGP 암호화/복호화, 서명/검증, 키 생성
 - PDF 전자서명 검증
 - 토큰(랜덤 시크릿)·EFF 단어 패스프레이즈 생성기 (혼동 문자 제외, 문자군별 최소 개수, 엔트로피 안내)
-- 비밀번호 해시 생성/검증 (Argon2id/i/d, WebCrypto PBKDF2-SHA-256, 자체 bcrypt). PBKDF2와 bcrypt는 Worker에서 취소 가능
+- 비밀번호 해시 생성/검증 (자체 Argon2id/i/d·bcrypt, WebCrypto PBKDF2-SHA-256, 모두 Worker에서 취소 가능)
+- Argon2는 PHC 버전 19, 생성 시 메모리 1~1024 MiB·반복 1~20회·병렬도 1~16, 검증 시 해시의 매개변수와 크기 제한 확인, 진행률 표시
 - bcrypt는 `$2a$` 생성(Cost 4~15, 기본 12), `$2a$`·`$2b$`·`$2y$` 검증(Cost 16~31은 추가 확인), UTF-8 앞 72바이트 사용 및 초과 경고, 진행률 표시
 - TOTP / HOTP 생성·검증 및 otpauth QR 코드 (WebCrypto 우선 공용 HMAC, SHA1/SHA256/SHA512, RFC 4226/6238 벡터)
 

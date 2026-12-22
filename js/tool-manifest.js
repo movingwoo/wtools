@@ -746,7 +746,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "MD2/MD4/MD5, SHA-0/1/2/3, Keccak-256, RIPEMD160 해시를 한 번에 계산합니다.",
     "keywords": "hash md5 sha1 sha256 sha512 sha3 keccak digest checksum",
     "module": "./tools/hashing.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "hash-modern",
@@ -755,7 +755,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "BLAKE2b, BLAKE2s, BLAKE3, xxHash를 한 번에 계산합니다. 키(keyed hash)를 지원합니다.",
     "keywords": "blake blake2 blake2b blake2s blake3 xxhash xxh64 xxh3 keyed hash digest 해시",
     "module": "./tools/hashing.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "hmac",
@@ -776,7 +776,7 @@ export const TOOL_MANIFESTS = Object.freeze([
       ]
     },
     "module": "./tools/hashing.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "hash-analyze",
@@ -796,7 +796,7 @@ export const TOOL_MANIFESTS = Object.freeze([
       ]
     },
     "module": "./tools/hashing.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "checksum-file",
@@ -805,7 +805,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "파일의 체크섬을 계산하고 GNU/BSD 체크섬 목록과 일치하는지 검증합니다.",
     "keywords": "file checksum verify manifest gnu bsd download digest integrity sha md5 검증",
     "module": "./tools/hashing.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "checksum-crc",
@@ -814,7 +814,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "desc": "CRC-8/16/32, CRC-32C, Adler-32 체크섬을 텍스트 또는 파일로 계산합니다.",
     "keywords": "crc crc32 crc16 crc8 adler checksum modbus xmodem ccitt castagnoli",
     "module": "./tools/hashing.js",
-    "externalLibrary": true
+    "externalLibrary": false
   },
   {
     "id": "classic-cipher",

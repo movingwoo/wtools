@@ -50,7 +50,6 @@ EXTERNAL_EXECUTABLE_CALL = re.compile(
 SCRIPT_TAG_PATTERN = re.compile(r'<script\b([^>]*)>', re.IGNORECASE)
 HTML_ATTR_PATTERN = re.compile(r'([\w-]+)=["\']([^"\']*)["\']')
 DEPENDENCY_GLOBALS = {
-  'hashWasm': ('hashwasm',),
   'tweetnacl': ('nacl',),
 }
 

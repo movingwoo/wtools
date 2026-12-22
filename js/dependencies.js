@@ -2,18 +2,6 @@
 // 브라우저 코드, 서비스 워커, scripts/validate_static.py가 이 파일을 함께 사용한다.
 globalThis.WTOOLS_DEPENDENCIES = {
   "cdn": {
-    "hashWasm": {
-      "package": "hash-wasm",
-      "version": "4.12.0",
-      "url": "https://cdn.jsdelivr.net/npm/hash-wasm@4.12.0/dist/index.umd.js",
-      "integrity": "sha384-xqpAfTvjqeQXohcBXlcJLUDhn4Y4oFz8WBkp7H1Lak1kldyrkEwU8/q0pOfbYVn2",
-      "license": "MIT",
-      "kind": "script",
-      "tools": [
-        "js/tools/cryptotools.js",
-        "js/tools/hashing.js"
-      ]
-    },
     "tweetnacl": {
       "package": "tweetnacl",
       "version": "1.0.3",

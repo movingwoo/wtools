@@ -518,7 +518,6 @@ export function requireFeature(feature, available, fallback) {
     worker: '이 브라우저는 대용량 작업에 필요한 Web Worker를 지원하지 않습니다.',
     canvas: '이 브라우저는 이미지 처리에 필요한 Canvas 기능을 지원하지 않습니다.',
     imagebitmap: '이 브라우저는 이미지 디코딩에 필요한 ImageBitmap 기능을 지원하지 않습니다.',
-    wasm: '이 브라우저는 이 알고리즘에 필요한 WebAssembly를 지원하지 않습니다.',
     clipboard: '이 브라우저 또는 현재 연결에서는 클립보드 기능을 사용할 수 없습니다.',
     camera: '이 브라우저 또는 현재 연결에서는 카메라 기능을 사용할 수 없습니다.',
   };

@@ -626,6 +626,33 @@ test('ec-sign: 길이가 맞지 않는 서명은 에러', async ({ page }) => {
 
 /* ---------- password-hash: Argon2 ---------- */
 
+// Independent PHC strings generated with argon2-cffi. Verification follows the record.
+toolCases('cryptotools', [
+  ['argon2d', '048oC2AEa82LHbJ/5geSv5hgKFjSicLMbVaTpypJZYw'],
+  ['argon2i', 'O2lXUMXAfbIQdhOnHEzKr8A8/gU+9TXYXXIQMnYJmbI'],
+  ['argon2id', 'AoEKtKxT/TenfyPX4UrZSnDnmZtGjHgNh6KE7aHJu9Q'],
+].map(([variant, tag]) => ({
+  name: `password-hash: Argon2 외부 ${variant} PHC 검증`, tool: 'password-hash',
+  inputs: ['한글🤎', `$${variant}$v=19$m=1024,t=2,p=2$MDEyMzQ1Njc4OWFiY2RlZg$${tag}`],
+  action: '검증', output: '✔ 비밀번호가 일치합니다.',
+})));
+
+toolCases('cryptotools', [
+  { name: 'password-hash: Argon2i 생성', tool: 'password-hash', options: { '알고리즘': 'argon2i', 'Argon2 메모리(MiB)': 1, 'Argon2 병렬': 3 },
+    inputs: ['한글🤎', ''], action: '해시 생성', output: /^\$argon2i\$v=19\$m=1024,t=3,p=3\$[\w+/]{22}\$[\w+/]{43}$/ },
+  { name: 'password-hash: Argon2d 생성', tool: 'password-hash', options: { '알고리즘': 'argon2d', 'Argon2 메모리(MiB)': 1 },
+    inputs: ['abc', ''], action: '해시 생성', output: /^\$argon2d\$v=19\$m=1024,t=3,p=1\$[\w+/]{22}\$[\w+/]{43}$/ },
+  { name: 'password-hash: Argon2 반복 상한', tool: 'password-hash', options: { 'Argon2 반복': 21 },
+    inputs: ['pw', ''], action: '해시 생성', error: 'Argon2 반복은 1~20으로 입력하세요.' },
+  { name: 'password-hash: Argon2 병렬 상한', tool: 'password-hash', options: { 'Argon2 병렬': 17 },
+    inputs: ['pw', ''], action: '해시 생성', error: 'Argon2 병렬은 1~16으로 입력하세요.' },
+  { name: 'password-hash: Argon2 소수 반복 횟수', tool: 'password-hash', options: { 'Argon2 반복': 1.5 },
+    inputs: ['pw', ''], action: '해시 생성', error: 'Argon2 반복은 1~20으로 입력하세요.' },
+  { name: 'password-hash: Argon2 빈 비밀번호', tool: 'password-hash', inputs: ['', ''], action: '해시 생성', error: '비밀번호를 입력하세요.' },
+  { name: 'password-hash: Argon2 잘못된 해시', tool: 'password-hash', inputs: ['pw', '$argon2id$v=19$m=1'],
+    action: '검증', error: '올바른 Argon2 해시를 입력하세요.' },
+]);
+
 test('password-hash: Argon2id 생성 후 검증', async ({ page }) => {
   await openTool(page, 'password-hash');
   const io = ioSection(page);

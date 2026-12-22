@@ -250,9 +250,37 @@ const cases = [
   },
   {
     name: 'hash-modern: BLAKE3 키는 32바이트여야 한다', tool: 'hash-modern', inputs: ['Hello, World!', 'secret'],
-    kv: { 'BLAKE3-256': /^\(오류: .*32 bytes\)$/ },
+    kv: { 'BLAKE3-256': '(오류: BLAKE3 키는 정확히 32바이트여야 합니다.)' },
   },
   { name: 'hash-modern: 대문자 옵션', tool: 'hash-modern', options: { '대문자': true }, inputs: ['Hello, World!', ''], kv: { 'xxHash64': 'C49AACF8080FE47F' } },
+  {
+    name: 'hash-modern: 빈 입력과 BLAKE3 확장 출력', tool: 'hash-modern', inputs: ['', ''],
+    kv: {
+      'BLAKE2b-256': '0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8',
+      'BLAKE3-512': 'af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262e00f03e7b69af26b7faaf09fcd333050338ddfe085b8cc869ca98b206c08243a',
+      'xxHash64': 'ef46db3751d8e999', 'xxHash3 (64bit)': '2d06800538d394c2', 'xxHash128': '99aa06d3014798d86001c324468d497f',
+    },
+  },
+  ...[['hex', '0001ff'], ['base64', 'AAH/']].map(([format, input]) => ({
+    name: `hash-modern: ${format} 바이너리`, tool: 'hash-modern', options: { '입력 형식': format }, inputs: [input, ''],
+    kv: { 'xxHash64': '53c61d8d17b3d6d6', 'xxHash3 (64bit)': '8af97d207880c972', 'xxHash128': 'a13aef1444e657458af97d207880c972' },
+  })),
+  {
+    name: 'hash-modern: UTF-8 32바이트 키', tool: 'hash-modern', inputs: ['abc', '가'.repeat(10) + '12'],
+    kv: {
+      'BLAKE2s-256': '6310f6082f5cdfc45090d528e0b11ed75549f4737e7cc630f4a452db94228c23',
+      'BLAKE3-256': 'bbfc663380a2f440a2b11429986008b7247ce7b87d16640dbc1d9022c94639ed',
+      'BLAKE3-512': 'bbfc663380a2f440a2b11429986008b7247ce7b87d16640dbc1d9022c94639edec5b1bd37c09003e1255016a806588d9577327f4a093bf440449beb276551535',
+      'xxHash128': '(키를 지원하지 않는 알고리즘)',
+    },
+  },
+  {
+    name: 'hash-modern: BLAKE2b 64바이트 키와 다른 행의 길이 오류', tool: 'hash-modern', inputs: ['abc', 'A'.repeat(64)],
+    kv: { 'BLAKE2b-256': 'f8c35b5106cec65682af647d14f4e748a2f625d74ca6df2f6e17241ebdf32a99', 'BLAKE2s-256': /^\(오류:/, 'BLAKE3-512': /^\(오류:/ },
+  },
+  { name: 'hash-modern: 65바이트 키', tool: 'hash-modern', inputs: ['abc', 'A'.repeat(65)], kv: { 'BLAKE2b-512': /^\(오류:/ } },
+  { name: 'hash-modern: 잘못된 Hex 입력', tool: 'hash-modern', options: { '입력 형식': 'hex' },
+    inputs: ['xyz', ''], htmlError: /올바른 Hex 문자열이 아닙니다/ },
 
 ];
 

@@ -334,35 +334,175 @@ test('crypto: bcrypt rejects malformed, noncanonical or excessive parameters bef
   expect(errors.every(Boolean)).toBe(true);
 });
 
-test('crypto: bcrypt progress, cancellation, retry and route cleanup', async ({ page }) => {
+for (const [algorithm, label, slow, fast, progress, prefix] of [
+  ['bcrypt', 'bcrypt Cost', 15, 4, /bcrypt 계산 중… \d+%/, /^\$2a\$04\$/],
+  ['argon2id', 'Argon2 메모리(MiB)', 64, 1, /Argon2 계산 중… \d+%/, /^\$argon2id\$v=19\$m=1024,t=3,p=1\$/],
+]) test(`crypto: ${algorithm} progress, cancellation, retry and route cleanup`, async ({ page }) => {
   const external = [];
   page.on('request', req => { if (new URL(req.url()).hostname === 'cdn.jsdelivr.net') external.push(req.url()); });
   await openTool(page, 'password-hash');
   await page.evaluate(() => {
     const NativeWorker = Worker;
-    globalThis.bcryptWorkers = 0;
+    globalThis.passwordWorkers = 0;
     globalThis.Worker = class extends NativeWorker {
-      constructor(...args) { super(...args); globalThis.bcryptWorkers++; }
-      terminate() { globalThis.bcryptWorkers--; super.terminate(); }
+      constructor(...args) { super(...args); globalThis.passwordWorkers++; }
+      terminate() { globalThis.passwordWorkers--; super.terminate(); }
     };
   });
-  const workers = () => page.evaluate(() => globalThis.bcryptWorkers);
+  const workers = () => page.evaluate(() => globalThis.passwordWorkers);
   const io = ioSection(page), out = io.locator('textarea.out');
-  await setOption(io, '알고리즘', 'bcrypt');
-  await setOption(io, 'bcrypt Cost', '15');
+  await setOption(io, '알고리즘', algorithm);
+  await setOption(io, label, slow);
   await clickAction(io, '해시 생성');
-  await expect(io.locator('.io-status')).toContainText(/bcrypt 계산 중… \d+%/);
+  await expect(io.locator('.io-status')).toContainText(progress);
   await clickAction(io, '취소');
   await expect(out).toHaveValue('작업이 취소되었습니다.');
   expect(await workers()).toBe(0);
-  await setOption(io, 'bcrypt Cost', '4');
+  await setOption(io, label, fast);
   await clickAction(io, '해시 생성');
-  await expect(out).toHaveValue(/^\$2a\$04\$/);
+  await expect(out).toHaveValue(prefix);
   expect(await workers()).toBe(0);
-  await setOption(io, 'bcrypt Cost', '15');
+  await setOption(io, label, slow);
   await clickAction(io, '해시 생성');
   await expect.poll(workers).toBe(1);
   await page.evaluate(() => { location.hash = '#/'; });
   await expect.poll(workers).toBe(0);
   expect(external).toEqual([]);
+});
+
+test('crypto: RFC 7693 and BLAKE3 keyed and unkeyed tree vectors', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    const { blake2b, blake2s } = await import('/js/lib/crypto/blake2.js');
+    const { blake3 } = await import('/js/lib/crypto/blake3.js');
+    const { hex } = await import('/js/lib/crypto/bytes.js');
+    const abc = new TextEncoder().encode('abc');
+    const key = new TextEncoder().encode('whats the Elvish word for friend');
+    const input = Uint8Array.from({ length: 5121 }, (_, i) => i % 251);
+    return [blake2b(abc), blake2s(abc), blake3(input.subarray(0, 1025), 64), blake3(input, 64, key)].map(hex);
+  });
+  // RFC 7693 appendices A/B and BLAKE3-team test_vectors.json.
+  expect(result).toEqual([
+    'ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923',
+    '508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982',
+    'd00278ae47eb27b34faecf67b4fe263f82d5412916c1ffd97c8cb7fb814b8444f4c4a22b4b399155358a994e52bf255de60035742ec71bd08ac275a1b51cc6bf',
+    '6ccf1c34753e7a044db80798ecd0782a8f76f33563accaddbfbb2e0ea4b2d0240d07e63f13667a8d1490e5e04f13eb617aea16a8c8a5aaed1ef6fbde1b0515e3',
+  ]);
+});
+
+test('crypto: xxHash length boundaries, leading zeros and Zstandard content checksum', async ({ page }) => {
+  // Python xxhash with default seed, displayed most significant byte first.
+  const cases = [
+    [1, 'e934a84adb052768', 'c44bdff4074eecdb', 'a6cd5e9392000f6ac44bdff4074eecdb'],
+    [5, 'dd0274386e26030c', 'b075753a84ca0fbe', '9434532106a7c141c920d2347a85929b'],
+    [9, '67d85784a7c78c5b', 'e9612598145bb9dc', '16c769d83e4aebce907931979dca3746'],
+    [128, '7a7fe14647b9ab92', '85c6174c7ff4c46b', '14792fc3af88dc6c05321a0b64d67b41'],
+    [129, '0ba25dfd6e891fcf', 'ec7642b431ba3e5a', 'dd5e74ac6b45f54ebc30b63382b09a3b'],
+    [240, '012947f0da6a27b1', '375a384d957fe865', '65b5be86da5540e7c92b68e16f83bbb6'],
+    [241, '8d643f23bf2808e1', '02e8cd95421c6d02', '1da1cb61bcb8a2a102e8cd95421c6d02'],
+    [1024, '138e26c65048ce29', 'e5d78bafa45b2aa5', 'd0ac1f7b93bf57b9e5d78bafa45b2aa5'],
+    [1025, 'cfd73aedd2d6a39d', 'e95c42288f28186e', '2882ebca04ec915ce95c42288f28186e'],
+  ];
+  await page.goto('/');
+  const results = await page.evaluate(async sizes => {
+    const { modernHashes } = await import('/js/lib/crypto/modern.js');
+    const { compress } = await import('/js/lib/archive/zstd-encode.js');
+    return sizes.map(size => {
+      const input = Uint8Array.from({ length: size + 3 }, (_, i) => (i - 3) % 251).subarray(3);
+      const frame = compress(input);
+      const checksum = new DataView(frame.buffer, frame.byteOffset + frame.length - 4).getUint32(0, true);
+      return [...modernHashes(input).slice(5).map(row => row[1]), checksum];
+    });
+  }, cases.map(([size]) => size));
+  expect(results).toEqual(cases.map(([, h64, h3, h128]) => [h64, h3, h128, parseInt(h64.slice(-8), 16)]));
+});
+
+test('crypto: Argon2d, Argon2i and Argon2id RFC 9106 section 5 vectors and independent PHC', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    const { deriveArgon2, verifyArgon2, hashArgon2 } = await import('/js/lib/crypto/argon2.js');
+    const { hex } = await import('/js/lib/crypto/bytes.js');
+    const pattern = (length, byte) => new Uint8Array(length).fill(byte);
+    const tags = ['argon2d', 'argon2i', 'argon2id'].map(variant => hex(deriveArgon2(pattern(32, 1), pattern(16, 2), {
+      variant, memory: 32, iterations: 3, lanes: 4, secret: pattern(8, 3), associatedData: pattern(12, 4),
+    })));
+    // argon2-cffi, non-multiple memory, embedded NUL and a tag longer than one BLAKE2b output.
+    const encoded = '$argon2id$v=19$m=1027,t=2,p=3$MTIzNDU2Nzg$hksPDng17VD/bswINjs4HtIrza9oE6G6n1IdGdL/7idLW33S/cxlVGoRmOwOczQRuk3LNH1Jgjy83UyLO6UPaTw';
+    const password = new TextEncoder().encode('abc\0def');
+    const make = () => hashArgon2(password, { memoryMiB: 1, iterations: 1, lanes: 16 });
+    return { tags, valid: verifyArgon2(password, encoded), wrong: verifyArgon2(password.subarray(0, 3), encoded),
+      fresh: make().split('$')[4] !== make().split('$')[4] };
+  });
+  expect(result).toEqual({ tags: [
+    '512b391b6f1162975371d30919734294f868e3be3984f3c1a13a4db9fabe4acb',
+    'c814d9d1dc7f37aa13f0d77f2494bda1c8de6b016dd388d29952a4c4672b6ce8',
+    '0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659',
+  ], valid: true, wrong: false, fresh: true });
+});
+
+test('crypto: Argon2 rejects excessive costs and malformed PHC input before matrix allocation', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    const { hashArgon2, verifyArgon2 } = await import('/js/lib/crypto/argon2.js');
+    const password = new TextEncoder().encode('temporary-test-value');
+    const record = '$argon2id$v=19$m=1024,t=2,p=2$MDEyMzQ1Njc4OWFiY2RlZg$AoEKtKxT/TenfyPX4UrZSnDnmZtGjHgNh6KE7aHJu9Q';
+    const invalid = [
+      record.replace('v=19', 'v=16'), record.replace('argon2id', 'argon2x'), record + '=',
+      record.replace('m=1024', 'm=15'), record.replace('m=1024', 'm=1048577'), record.replace('m=1024', 'm=1e9'),
+      record.replace('t=2', 't=0'), record.replace('t=2', 't=21'), record.replace('p=2', 'p=17'),
+      record.replace('p=2', 'p=0'), record.replace('p=2', 'p=02'), record.replace('Zg$', 'Zh$'),
+      record.replace(/MDEy[^$]+/, 'YQ'), record.replace(/AoEK.+/, 'YQ'), record.slice(0, -1) + 'R',
+      record.replace('AoEK', 'x'.repeat(99000)), record + 'x'.repeat(200000),
+    ];
+    const actions = [
+      ...invalid.map(encoded => () => verifyArgon2(password, encoded)),
+      ...[{ memoryMiB: 0 }, { memoryMiB: 1025 }, { memoryMiB: 1.5 }, { iterations: 0.5 }, { lanes: 1.5 },
+        { variant: 'invalid' }].map(opts => () => hashArgon2(password, opts)),
+      () => hashArgon2(new Uint8Array(65537)),
+    ];
+    const Original = Uint32Array;
+    let allocations = 0;
+    // Never reserve a large buffer even if the validation regresses.
+    globalThis.Uint32Array = class extends Original {
+      constructor(n) {
+        if (n >= 1024) { allocations++; throw new RangeError(); }
+        super(n);
+      }
+    };
+    try {
+      const errors = actions.map(action => {
+        try { action(); return false; }
+        catch (error) { return /[가-힣]/.test(error.message) && !/temporary-test-value|MDEy/.test(error.message); }
+      });
+      const before = allocations;
+      let allocationError;
+      try { hashArgon2(password, { memoryMiB: 1024, iterations: 20, lanes: 16 }); }
+      catch (error) { allocationError = error.message; }
+      return [errors.every(Boolean), before, allocations, allocationError];
+    } finally { globalThis.Uint32Array = Original; }
+  });
+  expect(result).toEqual([true, 0, 1, expect.stringContaining('메모리를 할당하지 못했습니다')]);
+});
+
+test('crypto: large modern hash Worker can be cancelled and retried without detaching input', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    const { runCrypto } = await import('/js/lib/crypto/worker-client.js');
+    const { MAX_CRYPTO_BYTES } = await import('/js/lib/crypto/bytes.js');
+    const data = new Uint8Array(MAX_CRYPTO_BYTES).fill(42), key = new Uint8Array(32).fill(7);
+    const stop = new AbortController();
+    let progress = 0, cancelled = false, limited = false;
+    try {
+      await runCrypto('hash-modern', { data, key }, stop.signal, percent => {
+        progress = percent;
+        stop.abort();
+      });
+    } catch (error) { cancelled = error.name === 'AbortError'; }
+    try { await runCrypto('hash-modern', { data: new Uint8Array(MAX_CRYPTO_BYTES + 1), key }); }
+    catch (error) { limited = /바이트/.test(error.message); }
+    const messages = [];
+    const rows = await runCrypto('hash-modern', { data: data.slice(0, 10), key }, undefined, v => messages.push(v));
+    return [cancelled, limited, data.length, data[0], key[31], progress > 0, messages, rows.length];
+  });
+  expect(result).toEqual([true, true, 16777216, 42, 7, true, [12, 25, 37, 50, 62, 75, 87, 100], 8]);
 });

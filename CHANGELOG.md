@@ -7,6 +7,11 @@
 
 ### 변경됨
 
+- BLAKE2b·BLAKE2s·BLAKE3와 xxHash64·xxHash3·xxHash128을 자체 구현으로 교체.
+  Zstandard와 xxHash64 코드를 공유하고 키 길이 오류를 알고리즘별로 한국어로 표시
+- 자체 Argon2d·i·id로 기존 버전 19 해시를 생성·검증. 소수 설정을 거부하고 검증할 해시의
+  메모리·반복·병렬도 상한을 할당 전에 검사. 해시 계산 중 진행률 표시와 취소 지원
+- hash-wasm 4.12.0 CDN 의존성, 이전 캐시와 WebAssembly 실행 허용 설정 제거
 - 비밀번호 해시 도구에서 bcryptjs 2.4.3과 이전 CDN 캐시를 제거. 기존 Blowfish 모듈을 확장해
   bcrypt를 자체 구현하고, bcrypt와 WebCrypto PBKDF2를 취소 가능한 Worker로 분리
 - bcrypt는 기존 `$2a$` 생성 형식과 UTF-8 앞 72바이트 처리 방식을 유지하고 초과 입력을 안내.

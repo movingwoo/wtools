@@ -436,47 +436,25 @@ tool({
         { id: 'argonLanes', label: 'Argon2 병렬', type: 'number', value: 1, size: 70 },
       ],
       actions: [{ id: 'generate', label: '해시 생성' }, { id: 'verify', label: '검증' }],
-      autorun: false, outputRows: 5, cancelable: o => !o.alg.startsWith('argon2'), retryable: true,
+      autorun: false, outputRows: 5, cancelable: true, retryable: true,
       async process(v, o, action, signal) {
         if (!v.password) throw new Error('비밀번호를 입력하세요.');
-        if (o.alg.startsWith('argon2')) {
-          requireFeature('wasm', typeof WebAssembly !== 'undefined');
-          await loadScript(LIB.hashWasm);
-          if (action === 'verify') {
-            const hash = v.encoded.trim();
-            if (!/^\$argon2(id|i|d)\$/.test(hash)) throw new Error('올바른 Argon2 해시를 입력하세요.');
-            return await hashwasm.argon2Verify({ password: v.password, hash })
-              ? '✔ 비밀번호가 일치합니다.' : '✘ 비밀번호가 일치하지 않습니다.';
-          }
-          const memory = Math.trunc(+o.argonMemory), time = Math.trunc(+o.argonTime), lanes = Math.trunc(+o.argonLanes);
-          if (!(memory >= 1 && memory <= 1024)) throw new Error('Argon2 메모리는 1~1024 MiB로 입력하세요.');
-          if (!(time >= 1 && time <= 20)) throw new Error('Argon2 반복은 1~20으로 입력하세요.');
-          if (!(lanes >= 1 && lanes <= 16)) throw new Error('Argon2 병렬은 1~16으로 입력하세요.');
-          return hashwasm[o.alg]({
-            password: v.password,
-            salt: crypto.getRandomValues(new Uint8Array(16)),
-            memorySize: memory * 1024, // hash-wasm은 KiB 단위를 받는다
-            iterations: time,
-            parallelism: lanes,
-            hashLength: 32,
-            outputType: 'encoded',
-          });
-        }
-        const bcrypt = o.alg === 'bcrypt';
+        const bcrypt = o.alg === 'bcrypt', argon = o.alg.startsWith('argon2');
         const encoded = action === 'verify' ? v.encoded.trim() : undefined;
         if (bcrypt && encoded !== undefined && encoded.length !== 60) throw new Error('올바른 bcrypt 해시를 입력하세요.');
         // One extra code unit preserves a surrogate pair crossing the byte boundary.
         const key = strToBytes(bcrypt ? v.password.slice(0, 73) : v.password);
         try {
-          const result = await runCrypto(o.alg, {
+          const result = await runCrypto(argon ? 'argon2' : o.alg, {
             operation: action, key, encoded, cost: Number(o.bcryptCost), allowHighCost: o.allowHighCost,
-            iterations: Math.trunc(+o.iterations),
-          }, signal, percent => { io.status.textContent = 'bcrypt 계산 중… ' + percent + '%'; });
+            variant: o.alg, memoryMiB: Number(o.argonMemory), lanes: Number(o.argonLanes),
+            iterations: argon ? Number(o.argonTime) : Math.trunc(+o.iterations),
+          }, signal, percent => { io.status.textContent = (argon ? 'Argon2' : 'bcrypt') + ' 계산 중… ' + percent + '%'; });
           if (action === 'generate') return result;
           return result ? '✔ 비밀번호가 일치합니다.' : '✘ 비밀번호가 일치하지 않습니다.';
         } finally { key.fill(0); }
       },
-      note: '비밀번호와 해시는 브라우저 밖으로 전송되지 않습니다. 새로 만드는 서비스라면 Argon2id를, bcrypt를 쓴다면 Cost 10~12를 권장합니다. 메모리를 크게 잡으면 계산에 몇 초가 걸릴 수 있습니다.',
+      note: '비밀번호와 해시는 브라우저 밖으로 전송되지 않습니다. 새로 만드는 서비스라면 Argon2id를, bcrypt를 쓴다면 Cost 10~12를 권장합니다. Argon2 생성 범위는 메모리 1~1024 MiB, 반복 1~20, 병렬 1~16입니다. 검증 시 해시에 기록된 설정을 사용하므로 오래 걸릴 수 있습니다.',
     });
     const { password, encoded } = io.inputEls;
     const { alg, allowHighCost } = io.optEls;

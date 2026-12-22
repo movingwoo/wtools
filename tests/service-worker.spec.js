@@ -7,7 +7,8 @@ import { brotliDictionaryStream } from './fixtures.js';
 const test = base.extend({ ...cdnCache });
 test.use({ allowServiceWorker: true });
 
-const EXTERNAL_URL = 'https://cdn.jsdelivr.net/npm/bcryptjs@2.4.3/dist/bcrypt.min.js';
+const EXTERNAL_URL = 'https://cdn.jsdelivr.net/npm/tweetnacl@1.0.3/nacl-fast.min.js';
+const REMOVED_BCRYPT_URL = 'https://cdn.jsdelivr.net/npm/bcryptjs@2.4.3/dist/bcrypt.min.js';
 const REMOVED_FFLATE_URL = 'https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js';
 const REMOVED_FFLATE_083_URL = 'https://cdn.jsdelivr.net/npm/fflate@0.8.3/umd/index.js';
 const REMOVED_PAKO_URL = 'https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js';
@@ -247,7 +248,7 @@ test('설치 시 검증된 자산만 캐시하고 이전 버전 캐시를 삭제
     const jsonPathEngine = await runtime.match(jsonPathEnginePath);
     const jmesPathEngine = await runtime.match(jmesPathEnginePath);
     const jsonSchemaEngine = await runtime.match(jsonSchemaEnginePath);
-    const external = await caches.open('wtools-external-v19');
+    const external = await caches.open('wtools-external-v20');
     return {
       keys,
       deflateEngineCached: !!deflateEngine,
@@ -500,7 +501,7 @@ test('변조된 제3자 응답과 캐시를 폐기하고 한국어 오류를 반
   const result = await page.evaluate(async () => {
     await import('/js/sw-integrity.js');
     const { verifiedCached, fetchVerified, IntegrityError, integrityErrorResponse } = globalThis.WTOOLS_INTEGRITY;
-    const integrity = globalThis.WTOOLS_DEPENDENCIES.cdn.bcrypt.integrity;
+    const integrity = globalThis.WTOOLS_DEPENDENCIES.cdn.tweetnacl.integrity;
     const altered = () => new Response('globalThis.altered = true;', {
       headers: { 'Content-Type': 'application/javascript' },
     });
@@ -714,4 +715,56 @@ test('jsrsasign 제거 후 이전 CDN 캐시를 비우고 PKI Worker를 오프�
   await input.fill('020102');
   await expect(out).toHaveValue('INTEGER 02\n');
   expect(requested).not.toContain(oldUrl);
+});
+
+test('bcryptjs 캐시를 폐기하고 최초 오프라인 실패 후 재시도한 bcrypt를 오프라인에서 검증한다', async ({ page, context }) => {
+  await page.goto('/404.html');
+  await page.evaluate(async url => {
+    await (await caches.open('wtools-external-v19')).put(url, new Response('obsolete'));
+  }, REMOVED_BCRYPT_URL);
+  await page.goto('/');
+  await waitForControl(page);
+  await page.goto('/#/tool/password-hash');
+  const io = page.locator('#content .io');
+  await io.getByLabel('알고리즘').selectOption('bcrypt');
+  await io.getByLabel('bcrypt Cost').fill('4');
+  const state = await page.evaluate(async url => ({
+    registered: 'bcrypt' in globalThis.WTOOLS_DEPENDENCIES.cdn,
+    stale: !!await caches.match(url),
+    worker: !!await caches.match('/js/workers/password-hash.js'),
+    engine: !!await caches.match('/js/lib/crypto/bcrypt.js'),
+  }), REMOVED_BCRYPT_URL);
+  expect(state).toEqual({ registered: false, stale: false, worker: false, engine: false });
+
+  const output = io.locator('textarea.out');
+  await context.setOffline(true);
+  await io.getByRole('button', { name: '해시 생성' }).click();
+  await expect(output).toHaveValue(/^⚠ 암호 Worker를 불러오지 못했습니다/);
+  await context.setOffline(false);
+  await io.getByRole('button', { name: '다시 시도' }).click();
+  await expect(output).toHaveValue(/^\$2a\$04\$/);
+  const hash = await output.inputValue();
+  await context.setOffline(true);
+  await page.reload();
+  await io.getByLabel('알고리즘').selectOption('bcrypt');
+  await io.getByLabel('검증할 해시').fill(hash);
+  await io.getByRole('button', { name: '검증', exact: true }).click();
+  await expect(output).toHaveValue('✔ 비밀번호가 일치합니다.');
+  expect(await page.evaluate(() => caches.match('/js/lib/crypto/pbkdf2.js').then(Boolean))).toBe(false);
+
+  // The Worker is cached, but this algorithm has not been used yet.
+  await io.getByLabel('알고리즘').selectOption('pbkdf2');
+  await io.getByLabel('PBKDF2 반복 횟수').fill('10000');
+  await io.getByRole('button', { name: '해시 생성' }).click();
+  await expect(output).toHaveValue(/^⚠ 암호 구현을 불러오지 못했습니다/);
+  await context.setOffline(false);
+  await io.getByRole('button', { name: '다시 시도' }).click();
+  await expect(output).toHaveValue(/^\$pbkdf2-sha256\$10000\$/);
+  const pbkdf2 = await output.inputValue();
+  await context.setOffline(true);
+  await page.reload();
+  await io.getByLabel('알고리즘').selectOption('pbkdf2');
+  await io.getByLabel('검증할 해시').fill(pbkdf2);
+  await io.getByRole('button', { name: '검증', exact: true }).click();
+  await expect(output).toHaveValue('✔ 비밀번호가 일치합니다.');
 });

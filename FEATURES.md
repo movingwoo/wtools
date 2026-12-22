@@ -126,7 +126,8 @@
 - PGP 암호화/복호화, 서명/검증, 키 생성
 - PDF 전자서명 검증
 - 토큰(랜덤 시크릿)·EFF 단어 패스프레이즈 생성기 (혼동 문자 제외, 문자군별 최소 개수, 엔트로피 안내)
-- 비밀번호 해시 생성/검증 (Argon2id/i/d, PBKDF2, bcrypt)
+- 비밀번호 해시 생성/검증 (Argon2id/i/d, WebCrypto PBKDF2-SHA-256, 자체 bcrypt). PBKDF2와 bcrypt는 Worker에서 취소 가능
+- bcrypt는 `$2a$` 생성(Cost 4~15, 기본 12), `$2a$`·`$2b$`·`$2y$` 검증(Cost 16~31은 추가 확인), UTF-8 앞 72바이트 사용 및 초과 경고, 진행률 표시
 - TOTP / HOTP 생성·검증 및 otpauth QR 코드 (WebCrypto 우선 공용 HMAC, SHA1/SHA256/SHA512, RFC 4226/6238 벡터)
 
 ## 7. 공개키 / 인증서

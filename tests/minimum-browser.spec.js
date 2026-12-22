@@ -151,3 +151,16 @@ test('구형 기준 엔진에서 PKI Worker로 RSA 키 생성·서명과 CSR 검
   });
   expect(actual).toEqual([true, true, '/CN=example.test']);
 });
+
+test('구형 기준 엔진에서 bcrypt Worker로 해시를 생성하고 기존 해시를 검증한다', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    const { runCrypto } = await import('/js/lib/crypto/worker-client.js');
+    const key = new TextEncoder().encode('abc');
+    const hash = await runCrypto('bcrypt', { operation: 'generate', key, cost: 4 });
+    const encoded = '$2b$05$REsIoahl/gTCW2IfuL98FOFRLWn4zcKsxN2IlEulQfA5j/Q5SWYsm';
+    const valid = await runCrypto('bcrypt', { operation: 'verify', key, encoded });
+    return [hash, valid, Array.from(key)];
+  });
+  expect(result).toEqual([expect.stringMatching(/^\$2a\$04\$/), true, [97, 98, 99]]);
+});

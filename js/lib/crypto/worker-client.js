@@ -1,7 +1,6 @@
 import { digest, hmac } from './hash.js';
 import { limit, MAX_CRYPTO_BYTES, MAX_KEY_BYTES } from './bytes.js';
 
-const WORKER_URL = new URL('../../workers/crypto.js', import.meta.url);
 const abortError = () => new DOMException('작업이 취소되었습니다.', 'AbortError');
 
 let pki, retry;
@@ -17,7 +16,7 @@ export async function runPki(...args) {
 
 // A worker belongs to one request. Termination also drops its private key state.
 // Structured clone retains caller-owned buffers; no caller buffer is detached.
-export function runCrypto(action, payload, signal) {
+export function runCrypto(action, payload, signal, onProgress) {
   if (signal?.aborted) return Promise.reject(abortError());
   if (payload.data) limit(payload.data);
   if (payload.key instanceof Uint8Array) limit(payload.key, MAX_KEY_BYTES);
@@ -27,14 +26,19 @@ export function runCrypto(action, payload, signal) {
   }
   if (typeof Worker === 'undefined') return Promise.reject(new Error('이 브라우저는 암호 작업에 필요한 Web Worker를 지원하지 않습니다.'));
   return new Promise((resolve, reject) => {
-    const worker = new Worker(WORKER_URL, { type: 'module' });
+    const file = ['bcrypt', 'pbkdf2'].includes(action) ? 'password-hash.js' : 'crypto.js';
+    const worker = new Worker(new URL('../../workers/' + file, import.meta.url), { type: 'module' });
     const finish = (error, result) => {
       worker.terminate(); signal?.removeEventListener('abort', abort);
       if (error) reject(error); else resolve(result);
     };
     const abort = () => finish(abortError());
     signal?.addEventListener('abort', abort, { once: true });
-    worker.onmessage = ({ data }) => finish(data.error ? new Error(data.error) : null, data.result);
+    worker.onmessage = ({ data }) => {
+      if (signal?.aborted) return;
+      if ('progress' in data) return onProgress?.(data.progress);
+      finish(data.error ? new Error(data.error) : null, data.result);
+    };
     worker.onerror = (event) => {
       event.preventDefault();
       finish(new Error('암호 Worker를 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요.'));

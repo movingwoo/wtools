@@ -275,3 +275,94 @@ test('crypto: large JWT signing Worker ends on route exit', async ({ page }) => 
     await expect.poll(() => page.evaluate(() => globalThis.workerBalance)).toBe(0);
   } finally { release(); await page.unrouteAll({ behavior: 'wait' }); }
 });
+
+test('crypto: bcrypt matches Go and the previous engine at UTF-8 and NUL boundaries', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    const { hashBcrypt, verifyBcrypt } = await import('/js/lib/crypto/bcrypt.js');
+    const { hex, unhex } = await import('/js/lib/crypto/bytes.js');
+    const utf8 = text => new TextEncoder().encode(text);
+    const key = utf8('allmine'), salt = unhex('0065c9654b13e3c714efec85201e6df31e00').subarray(1, 17);
+    const hash = hashBcrypt(key, 10, { salt });
+    const zero = new Uint8Array(16);
+    const boundary = hashBcrypt(utf8('한'.repeat(24)), 4, { salt: zero });
+    return {
+      hash, key: hex(key), salt: hex(salt),
+      empty: hashBcrypt(utf8(''), 4, { salt: zero }),
+      nul: hashBcrypt(utf8('a\0b'), 4, { salt: zero }),
+      boundary,
+      before: verifyBcrypt(utf8('한'.repeat(23) + 'ab'), boundary),
+      after: verifyBcrypt(utf8('한'.repeat(24) + 'x'), boundary),
+      partial: hashBcrypt(utf8('한'.repeat(23) + 'ab🎁'), 4, { salt: zero }),
+    };
+  });
+  expect(result).toEqual({
+    // golang.org/x/crypto/bcrypt TestBcryptingIsCorrect.
+    hash: '$2a$10$XajjQvNhvvRt5GSeFk1xFeyqRrsxkhBkUiQeg0dt.wU1qD4aFDcga',
+    key: '616c6c6d696e65', salt: '65c9654b13e3c714efec85201e6df31e',
+    // Fixed zero salt for compatibility fixtures only.
+    empty: '$2a$04$......................w74bL5gU7LSJClZClCa.Pkz14aTv/XO',
+    nul: '$2a$04$......................K57FuF8SmTqT01ikAqOGGXW9QYefs8O',
+    boundary: '$2a$04$......................ByIa655iB3tkvKiVG6kfHXU0yHy5nj2',
+    before: false, after: true,
+    partial: '$2a$04$......................LR7MbBTmQ.HyM8hDIVy18rUlWTGPdDe',
+  });
+});
+
+test('crypto: bcrypt rejects malformed, noncanonical or excessive parameters before expansion', async ({ page }) => {
+  await page.goto('/');
+  const errors = await page.evaluate(async () => {
+    const { hashBcrypt, verifyBcrypt } = await import('/js/lib/crypto/bcrypt.js');
+    const key = new TextEncoder().encode('temporary-test-value');
+    const hash = '$2a$04$......................ini1L2hXWkegMV822DC6vks..mWmZHK';
+    const invalid = [
+      hash.slice(0, -1), hash + '.', hash.replace('$04$', '$03$'), hash.replace('$04$', '$32$'),
+      hash.replace('$04$', '$4a$'), hash.replace('..', '-.'), hash.replace('..ini', '.Aini'),
+      hash.slice(0, -1) + 'L', hash.replace('$04$', '$31$'), 'x'.repeat(1024 * 1024),
+    ];
+    const actions = [
+      ...invalid.map(value => () => verifyBcrypt(key, value)),
+      ...[3, 4.5, 16, NaN].map(cost => () => hashBcrypt(key, cost)),
+      ...[15, 17].map(length => () => hashBcrypt(key, 4, { salt: new Uint8Array(length) })),
+      () => hashBcrypt(new Uint8Array(65537), 4),
+    ];
+    return actions.map(action => {
+      try { action(); return false; }
+      catch (error) { return /[가-힣]/.test(error.message) && !error.message.includes('temporary-test-value'); }
+    });
+  });
+  expect(errors.every(Boolean)).toBe(true);
+});
+
+test('crypto: bcrypt progress, cancellation, retry and route cleanup', async ({ page }) => {
+  const external = [];
+  page.on('request', req => { if (new URL(req.url()).hostname === 'cdn.jsdelivr.net') external.push(req.url()); });
+  await openTool(page, 'password-hash');
+  await page.evaluate(() => {
+    const NativeWorker = Worker;
+    globalThis.bcryptWorkers = 0;
+    globalThis.Worker = class extends NativeWorker {
+      constructor(...args) { super(...args); globalThis.bcryptWorkers++; }
+      terminate() { globalThis.bcryptWorkers--; super.terminate(); }
+    };
+  });
+  const workers = () => page.evaluate(() => globalThis.bcryptWorkers);
+  const io = ioSection(page), out = io.locator('textarea.out');
+  await setOption(io, '알고리즘', 'bcrypt');
+  await setOption(io, 'bcrypt Cost', '15');
+  await clickAction(io, '해시 생성');
+  await expect(io.locator('.io-status')).toContainText(/bcrypt 계산 중… \d+%/);
+  await clickAction(io, '취소');
+  await expect(out).toHaveValue('작업이 취소되었습니다.');
+  expect(await workers()).toBe(0);
+  await setOption(io, 'bcrypt Cost', '4');
+  await clickAction(io, '해시 생성');
+  await expect(out).toHaveValue(/^\$2a\$04\$/);
+  expect(await workers()).toBe(0);
+  await setOption(io, 'bcrypt Cost', '15');
+  await clickAction(io, '해시 생성');
+  await expect.poll(workers).toBe(1);
+  await page.evaluate(() => { location.hash = '#/'; });
+  await expect.poll(workers).toBe(0);
+  expect(external).toEqual([]);
+});

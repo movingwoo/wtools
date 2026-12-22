@@ -7,6 +7,11 @@
 
 ### 변경됨
 
+- 비밀번호 해시 도구에서 bcryptjs 2.4.3과 이전 CDN 캐시를 제거. 기존 Blowfish 모듈을 확장해
+  bcrypt를 자체 구현하고, bcrypt와 WebCrypto PBKDF2를 취소 가능한 Worker로 분리
+- bcrypt는 기존 `$2a$` 생성 형식과 UTF-8 앞 72바이트 처리 방식을 유지하고 초과 입력을 안내.
+  잘못된 해시 형식과 소수 Cost를 거부하며 Cost 16 이상인 기존 해시는 추가 확인 후 검증
+- 공개 테스트 벡터와 Go bcrypt로 호환성을 확인하고 취소·화면 이탈·오프라인 재시도 회귀 검사 추가
 - RSA·JWT·공개키 도구 10개에서 jsrsasign 11.1.5 CDN 의존성을 제거하고 이전 캐시를 정리.
   RSA 키 생성과 서명, JWT RS·PS·ES 서명·검증은 WebCrypto로 처리
 - ASN.1·PEM, X.509, CSR, 키 일치 검사와 인증서 체인·CRL·OCSP 처리를 자체 모듈과

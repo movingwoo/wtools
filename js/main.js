@@ -10,6 +10,7 @@ registerToolManifests(TOOL_MANIFESTS);
 const nav = document.getElementById('nav');
 const content = document.getElementById('content');
 const search = document.getElementById('search');
+const searchEmpty = document.getElementById('search-empty');
 const sidebar = document.getElementById('sidebar');
 const menuBtn = document.getElementById('menu-btn');
 const skipLink = document.querySelector('.skip-link');
@@ -98,6 +99,7 @@ function showDetection(raw) {
   detectResult.innerHTML = '';
   detectResult.classList.toggle('hidden', !detected);
   if (!detected) return;
+  searchEmpty.classList.add('hidden');
   const close = h('button', {
     class: 'detect-close', type: 'button', 'aria-label': '입력값과 추천 지우기', title: '입력값과 추천 지우기',
   }, '×');
@@ -193,9 +195,41 @@ function toggleFavorite(id) {
 const collapsed = new Set(loadStoredList('wtools-collapsed'));
 const saveCollapsed = () => saveStoredList('wtools-collapsed', collapsed);
 
+const normalizeSearch = (text) => text.normalize('NFKC').toLowerCase();
+const compactSearch = (text) => text.replace(/[\s/·↔→()-]/g, '');
+const categoryKey = (text) => text.replace(/\s/g, '');
+
+// In Unicode medial and final order. Split compound vowels and consonants
+// into keystrokes so that 텏 still matches 텍스트 and 암호호 matches 암호화.
+const searchVowels = 'ㅏ ㅐ ㅑ ㅒ ㅓ ㅔ ㅕ ㅖ ㅗ ㅗㅏ ㅗㅐ ㅗㅣ ㅛ ㅜ ㅜㅓ ㅜㅔ ㅜㅣ ㅠ ㅡ ㅡㅣ ㅣ'.split(' ');
+const searchFinals = 'ㄱ ㄲ ㄱㅅ ㄴ ㄴㅈ ㄴㅎ ㄷ ㄹ ㄹㄱ ㄹㅁ ㄹㅂ ㄹㅅ ㄹㅌ ㄹㅍ ㄹㅎ ㅁ ㅂ ㅂㅅ ㅅ ㅆ ㅇ ㅈ ㅊ ㅋ ㅌ ㅍ ㅎ'.split(' ');
+function searchJamo(text) {
+  // A consonant can move from a final to the next initial as the IME composes 햇 into 해시.
+  return text.normalize('NFD').replace(/[\u1161-\u1175\u11a8-\u11c2]/g, (c) => {
+    const code = c.charCodeAt(0);
+    return code < 0x11a8 ? searchVowels[code - 0x1161] : searchFinals[code - 0x11a8];
+  }).normalize('NFKD');
+}
+
+const searchIndex = new Map(tools.map((t) => {
+  const fields = [t.name, t.id, t.desc, t.keywords].map(normalizeSearch);
+  const compact = fields.map(compactSearch).join(' ');
+  const initials = compact.normalize('NFD').replace(/[\u1161-\u1175\u11a8-\u11c2]/g, '');
+  const category = categoryKey(normalizeSearch(t.cat));
+  return [t.id, { text: fields.join(' '), compact, initials, jamo: searchJamo(compact), category }];
+}));
+
+function searchMatcher(term, composing) {
+  if (!/[\u1100-\u1112가-힣]/.test(term)) return (entry) => entry.text.includes(term);
+  const compact = compactSearch(term);
+  if (!/[가-힣]/.test(compact)) return (entry) => entry.initials.includes(compact);
+  const jamo = composing || /[\u1100-\u1112]/.test(compact) ? searchJamo(compact) : '';
+  return (entry) => entry.compact.includes(compact) || (jamo && entry.jamo.includes(jamo));
+}
+
 function navItem(t) {
   return h('div', { class: 'nav-item', id: `nav-tool-${++navLinkId}`, role: 'treeitem', 'aria-level': '2' },
-    h('a', { href: '#/tool/' + t.id, 'data-id': t.id, 'data-search': (t.name + ' ' + t.id + ' ' + (t.desc || '') + ' ' + (t.keywords || '')).toLowerCase() }, t.name),
+    h('a', { href: '#/tool/' + t.id, 'data-id': t.id }, t.name),
     starBtn(t.id));
 }
 
@@ -239,7 +273,7 @@ function visibleSearchResults() {
 }
 
 function setCurrentSearchResult(index) {
-  const results = visibleSearchResults();
+  const results = index == null ? [] : visibleSearchResults();
   nav.querySelectorAll('a.search-current').forEach((a) => a.classList.remove('search-current'));
   if (index == null || !results.length) {
     searchResultIndex = -1;
@@ -256,29 +290,37 @@ function setCurrentSearchResult(index) {
   });
 }
 
-function applyFilter() {
-  const terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+function applyFilter(composing = false) {
+  const query = normalizeSearch(search.value).trim();
+  const category = categoryKey(query);
+  const terms = query.split(/\s+/).filter(Boolean).map((term) => searchMatcher(term, composing));
   nav.classList.toggle('searching', !!terms.length); // 검색 중에는 접힌 카테고리도 결과를 보여준다
+  let hasResults = false;
   for (const sec of nav.querySelectorAll('.cat')) {
     let visible = 0;
     for (const item of sec.querySelectorAll('.nav-item')) {
-      const a = item.querySelector('a');
-      const hit = !terms.length || terms.every((term) => a.dataset.search.includes(term));
+      const entry = searchIndex.get(item.querySelector('a').dataset.id);
+      const hit = entry.category === category || terms.every((matches) => matches(entry));
       item.classList.toggle('hidden', !hit);
       if (hit) visible++;
     }
+    if (visible) hasResults = true;
     sec.classList.toggle('hidden', !visible);
     const title = sec.querySelector('button.cat-title');
     if (title) title.setAttribute('aria-expanded', String(!!terms.length || !sec.classList.contains('collapsed')));
   }
-  search.setAttribute('aria-expanded', String(!!terms.length && visibleSearchResults().length > 0));
+  search.setAttribute('aria-expanded', String(!!terms.length && hasResults));
+  searchEmpty.classList.toggle('hidden', !terms.length || composing || hasResults || !detectResult.classList.contains('hidden'));
   setCurrentSearchResult(null);
 }
-search.addEventListener('input', () => {
-  applyFilter();
-  scheduleDetection(search.value);
-});
+function updateSearch(event) {
+  scheduleDetection(event.isComposing ? '' : search.value);
+  applyFilter(event.isComposing);
+}
+search.addEventListener('input', updateSearch);
+search.addEventListener('compositionend', updateSearch);
 search.addEventListener('keydown', (e) => {
+  if (e.isComposing || e.keyCode === 229) return;
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     if (!visibleSearchResults().length) return;
     e.preventDefault();
@@ -292,6 +334,7 @@ search.addEventListener('keydown', (e) => {
   }
 });
 document.addEventListener('keydown', (e) => {
+  if (e.isComposing || e.keyCode === 229) return;
   if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
     e.preventDefault();
     if (mobileSidebarMedia.matches) setSidebarOpen(true);

@@ -104,7 +104,7 @@ tool({
 tool({
   id: 'text-stats', cat: CAT, name: '텍스트 통계',
   desc: '글자·단어·줄 수와 UTF-8 바이트 수를 셉니다.',
-  keywords: 'count characters words lines statistics',
+  keywords: 'count characters words lines statistics 글자수 세기 문자수 단어수 줄수',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: '텍스트', rows: 10, placeholder: '통계를 낼 텍스트를 입력하세요.' }],

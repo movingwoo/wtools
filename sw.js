@@ -1,7 +1,7 @@
 // sw.js — 최소 앱 셸만 사전 캐시하고, 도구·엔진은 첫 사용 후 runtime 캐시에 저장한다.
 const CACHE_PREFIX = 'wtools-';
 // scripts/update_cache_version.py가 앱 셸 내용의 SHA-256 앞 12자리와 일치시킨다.
-const CACHE_REVISION = '2da6c11fc2c3';
+const CACHE_REVISION = '9f638686785a';
 const CACHE_NAME = CACHE_PREFIX + 'shell-' + CACHE_REVISION;
 const RUNTIME_CACHE_NAME = CACHE_PREFIX + 'runtime-' + CACHE_REVISION;
 const APP_SHELL = [

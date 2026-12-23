@@ -83,7 +83,7 @@ tool({
 tool({
   id: 'text-diff', cat: CAT, name: '텍스트 Diff (라인 비교)',
   desc: '두 텍스트를 비교하고 차이를 diff 파일로 저장합니다.',
-  keywords: 'diff compare text patch unified whitespace difference 비교 공백 통합 라인',
+  keywords: 'diff compare text patch unified whitespace difference 비교 공백 통합 라인 텍스트비교 문자열비교',
   render(root) {
     makeIO(root, {
       inputs: [

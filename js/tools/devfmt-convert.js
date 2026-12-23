@@ -154,7 +154,7 @@ function fetchToCurl(text) {
 
 tool({
   id: 'curl-fetch', cat: CAT, name: 'cURL ↔ fetch 변환기',
-  desc: 'cURL 명령과 브라우저 JavaScript fetch 코드를 서로 변환합니다.',
+  desc: 'cURL 명령과 JavaScript fetch 코드를 서로 바꿉니다.',
   keywords: 'curl fetch api http request convert 변환 요청',
   render(root) {
     makeIO(root, {
@@ -165,7 +165,7 @@ tool({
         if (!text.trim()) return '';
         return action === 'toCurl' ? fetchToCurl(text) : curlToFetch(text);
       },
-      note: '코드만 생성하며 실제 네트워크 요청은 보내지 않습니다.',
+      note: '코드만 만들며 요청은 보내지 않습니다.',
     });
   },
 });
@@ -284,7 +284,7 @@ function recordsToSql(records, table, dialect) {
 
 tool({
   id: 'sql-insert-convert', cat: CAT, name: 'SQL INSERT ↔ JSON/CSV 변환기',
-  desc: '다중 행 SQL INSERT의 VALUES 데이터를 JSON·CSV와 상호 변환합니다.',
+  desc: 'SQL INSERT의 여러 행과 JSON·CSV를 서로 바꿉니다.',
   keywords: 'sql insert json csv values convert mysql postgresql sqlite 변환',
   render(root) {
     makeIO(root, {
@@ -308,7 +308,7 @@ tool({
         const records = action === 'jsonSql' ? recordsFromJson(text) : recordsFromCsv(text);
         return recordsToSql(records, o.table.trim(), o.dialect);
       },
-      note: 'INSERT INTO table (columns...) VALUES (...) 형식만 지원합니다. SQL 함수, 서브쿼리, ON CONFLICT, RETURNING 절은 지원하지 않습니다. CSV 값은 문자열로 변환됩니다.',
+      note: '열 이름을 지정한 INSERT INTO … VALUES 구문을 사용하세요. 함수·서브쿼리·ON CONFLICT·RETURNING은 지원하지 않습니다. CSV 값은 문자열로 읽습니다.',
     });
   },
 });
@@ -421,8 +421,8 @@ async function composeToDockerRun(yml, signal) {
 
 tool({
   id: 'docker-convert', cat: CAT, name: 'docker run ↔ docker-compose 변환',
-  desc: 'docker run 명령을 docker-compose.yml로, 또는 그 반대로 변환합니다.',
-  keywords: 'docker compose container',
+  desc: 'docker run 명령과 Compose 설정을 서로 바꿉니다.',
+  keywords: 'docker compose container docker-compose.yml',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: '입력', rows: 8, value: 'docker run -d --name web -p 8080:80 -v ./html:/usr/share/nginx/html -e TZ=Asia/Seoul --restart unless-stopped nginx:alpine' }],
@@ -434,7 +434,7 @@ tool({
         if (!text.trim()) return '';
         return action === 'toRun' ? composeToDockerRun(text, signal) : dockerRunToCompose(text, signal);
       },
-      note: 'image, command, ports, volumes, environment와 화면에 표시된 공통 옵션만 지원합니다.',
+      note: 'image·command·ports·volumes·environment와 화면의 공통 옵션만 변환합니다.',
     });
   },
 });

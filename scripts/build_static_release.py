@@ -22,6 +22,7 @@ VERSION_PATTERN = re.compile(
 )
 DOCUMENTS = (
   Path('README.md'),
+  Path('FEATURES.md'),
   Path('STATIC_HOSTING.md'),
   Path('LICENSE'),
   Path('THIRD_PARTY_NOTICES.md'),

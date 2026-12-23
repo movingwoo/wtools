@@ -5,15 +5,16 @@ const CAT = '수학 / 논리 / 랜덤';
 
 tool({
   id: 'statistics', cat: CAT, name: '산술 / 통계 계산',
-  desc: '숫자 목록의 합, 평균, 중앙값, 표준편차 등을 계산합니다.',
+  desc: '숫자 목록의 합계, 평균, 중앙값, 표준편차를 구합니다.',
   keywords: 'sum average mean median stddev statistics variance',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: '숫자 목록 (공백/쉼표/줄바꿈 구분)', rows: 6, value: '12, 7, 3, 9, 15, 8, 22, 4' }],
       outputHTML: true, runOnLoad: true,
       process(text) {
-        const nums = text.split(/[\s,;]+/).map(Number).filter((n) => !isNaN(n));
-        if (!nums.length) return '숫자를 입력하세요.';
+        const nums = text.split(/[\s,;]+/).filter(Boolean).map(Number);
+        if (!nums.length) throw new Error('숫자를 입력하세요.');
+        if (!nums.every(Number.isFinite)) throw new Error('목록에 올바른 숫자만 입력하세요.');
         const n = nums.length;
         const sum = nums.reduce((a, b) => a + b, 0);
         const mean = sum / n;
@@ -23,7 +24,7 @@ tool({
         const sampleVar = n > 1 ? nums.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1) : 0;
         const freq = {};
         nums.forEach((x) => (freq[x] = (freq[x] || 0) + 1));
-        const maxFreq = Math.max(...Object.values(freq));
+        const maxFreq = Object.values(freq).reduce((max, count) => Math.max(max, count), 0);
         const modes = Object.entries(freq).filter(([, f]) => f === maxFreq && maxFreq > 1).map(([v]) => v);
         const fix = (x) => +x.toFixed(6);
         return kvTable([
@@ -47,13 +48,13 @@ tool({
 
 tool({
   id: 'bitwise', cat: CAT, name: '비트 논리 연산',
-  desc: 'AND, OR, XOR, NOT, 시프트, 회전 등 비트 연산을 수행합니다.',
+  desc: '비트 폭을 정해 논리 연산, 시프트, 회전을 계산합니다.',
   keywords: 'bitwise and or xor not shift rotate',
   render(root) {
     makeIO(root, {
       inputs: [
         { id: 'a', label: '값 A', rows: 1, value: '0b10110100' },
-        { id: 'b', label: '값 B (NOT/시프트는 A만 사용)', rows: 1, value: '0b01101001' },
+        { id: 'b', label: '값 B (시프트·회전 횟수, NOT은 생략)', rows: 1, value: '0b01101001' },
       ],
       options: [
         { id: 'op', label: '연산', type: 'select', values: [['and', 'A AND B'], ['or', 'A OR B'], ['xor', 'A XOR B'], ['not', 'NOT A'], ['shl', 'A << B'], ['shr', 'A >> B'], ['rol', 'A 회전(왼쪽) B'], ['ror', 'A 회전(오른쪽) B']] },
@@ -63,23 +64,25 @@ tool({
       process(v, o) {
         const parse = (s) => {
           s = s.trim().toLowerCase().replace(/_/g, '');
-          if (s.startsWith('0b')) return BigInt('0b' + s.slice(2));
-          if (s.startsWith('0x')) return BigInt(s);
-          if (s.startsWith('0o')) return BigInt(s);
+          if (!/^(?:[+-]?\d+|0b[01]+|0o[0-7]+|0x[\da-f]+)$/.test(s))
+            throw new Error('2진수, 8진수, 10진수 또는 16진수 정수를 입력하세요.');
           return BigInt(s);
         };
         const bits = BigInt(o.bits);
         const mask = (1n << bits) - 1n;
         const a = parse(v.a) & mask;
-        const b = (v.b.trim() ? parse(v.b) : 0n) & mask;
+        const amount = o.op === 'not' || !v.b.trim() ? 0n : parse(v.b);
+        if (amount < 0n && ['shl', 'shr', 'rol', 'ror'].includes(o.op))
+          throw new Error('시프트·회전 횟수는 0 이상이어야 합니다.');
+        const b = amount & mask;
         let r;
         switch (o.op) {
           case 'and': r = a & b; break;
           case 'or': r = a | b; break;
           case 'xor': r = a ^ b; break;
           case 'not': r = ~a & mask; break;
-          case 'shl': r = (a << b) & mask; break;
-          case 'shr': r = a >> b; break;
+          case 'shl': r = amount >= bits ? 0n : (a << amount) & mask; break;
+          case 'shr': r = amount >= bits ? 0n : a >> amount; break;
           case 'rol': { const s = b % bits; r = ((a << s) | (a >> (bits - s))) & mask; break; }
           case 'ror': { const s = b % bits; r = ((a >> s) | (a << (bits - s))) & mask; break; }
         }
@@ -99,7 +102,7 @@ tool({
 
 /* ---------- 수식 계산기 (안전한 파서) ---------- */
 function evalMath(expr) {
-  const tokens = expr.match(/\d+\.?\d*(?:[eE][+-]?\d+)?|[a-zA-Z_]\w*|[+\-*/%^(),]|<<|>>/g);
+  const tokens = expr.match(/(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|[a-zA-Z_]\w*|\S/g);
   if (!tokens) throw new Error('빈 수식입니다.');
   let pos = 0;
   const peek = () => tokens[pos];
@@ -109,7 +112,12 @@ function evalMath(expr) {
     sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: Math.asin, acos: Math.acos, atan: Math.atan,
     sqrt: Math.sqrt, cbrt: Math.cbrt, abs: Math.abs, ln: Math.log, log: Math.log10, log2: Math.log2,
     exp: Math.exp, floor: Math.floor, ceil: Math.ceil, round: Math.round, sign: Math.sign,
-    factorial: (n) => { let r = 1; for (let i = 2; i <= n; i++) r *= i; return r; },
+    factorial: (n) => {
+      if (!Number.isInteger(n) || n < 0 || n > 170) throw new Error('factorial에는 0~170 사이의 정수를 입력하세요.');
+      let r = 1;
+      for (let i = 2; i <= n; i++) r *= i;
+      return r;
+    },
   };
   function parseExpr() { return parseAddSub(); }
   function parseAddSub() {
@@ -135,14 +143,15 @@ function evalMath(expr) {
   function parseAtom() {
     const t = next();
     if (t === '(') { const v = parseExpr(); if (next() !== ')') throw new Error('괄호가 맞지 않습니다.'); return v; }
-    if (/^\d/.test(t)) return parseFloat(t);
-    if (t in consts) return consts[t];
-    if (t in funcs) {
+    if (!t) throw new Error('수식이 끝나지 않았습니다.');
+    if (/^(?:\d|\.\d)/.test(t)) return Number(t);
+    if (Object.hasOwn(consts, t)) return consts[t];
+    if (Object.hasOwn(funcs, t)) {
       if (next() !== '(') throw new Error(`${t} 뒤에 (가 필요합니다.`);
-      const args = [parseExpr()];
-      while (peek() === ',') { next(); args.push(parseExpr()); }
+      const arg = parseExpr();
+      if (peek() === ',') throw new Error(`${t}에는 인수 한 개만 입력하세요.`);
       if (next() !== ')') throw new Error('괄호가 맞지 않습니다.');
-      return funcs[t](...args);
+      return funcs[t](arg);
     }
     throw new Error('알 수 없는 토큰: ' + t);
   }
@@ -153,8 +162,8 @@ function evalMath(expr) {
 
 tool({
   id: 'math-eval', cat: CAT, name: '수식 계산기',
-  desc: '수학 수식을 계산합니다. sin, cos, sqrt, log, pi 등 함수와 상수를 지원합니다.',
-  keywords: 'math calculator evaluate expression formula',
+  desc: '줄마다 수식을 입력해 함수와 상수를 계산합니다.',
+  keywords: 'math calculator evaluate expression formula sin cos sqrt log pi',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: '수식', rows: 3, value: 'sqrt(2) * sin(pi/4) + log(1000)' }],
@@ -169,14 +178,16 @@ tool({
         return kvTable(rows);
       },
     });
-    root.append(h('div', { class: 'note', style: { marginTop: '10px' } },
-      '지원 함수: sin, cos, tan, asin, acos, atan, sqrt, cbrt, abs, ln, log, log2, exp, floor, ceil, round, factorial · 상수: pi, e, tau · 연산자: + - * / % ^'));
+    root.append(h('details', { class: 'note', style: { marginTop: '10px' } },
+      h('summary', null, '지원하는 함수와 기호'),
+      h('p', null, 'sin, cos, tan, asin, acos, atan, sqrt, cbrt, abs, ln, log, log2, exp, floor, ceil, round, sign, factorial'),
+      h('p', null, '상수는 pi, e, tau이며 연산자는 +, -, *, /, %, ^입니다. factorial은 0~170의 정수만 받습니다.')));
   },
 });
 
 tool({
   id: 'percentage', cat: CAT, name: '퍼센트 계산기',
-  desc: '다양한 퍼센트 계산(비율, 증감률 등)을 수행합니다.',
+  desc: '비율, 증감률, 퍼센트 적용 전후의 값을 계산합니다.',
   keywords: 'percent percentage ratio increase decrease',
   render(root) {
     makeIO(root, {
@@ -196,12 +207,19 @@ tool({
       process(_, o) {
         const x = parseFloat(o.x), y = parseFloat(o.y);
         if (isNaN(x) || isNaN(y)) throw new Error('숫자를 입력하세요.');
+        if ((o.type === 'change' && x === 0) || (o.type === 'isWhat' && y === 0))
+          throw new Error('기준값이 0이면 비율을 계산할 수 없습니다.');
         const fix = (v) => +v.toFixed(6);
         let label, result;
         switch (o.type) {
           case 'pOfN': label = `${x}% of ${y}`; result = fix(x / 100 * y); break;
           case 'isWhat': label = `${x}는 ${y}의`; result = fix(x / y * 100) + ' %'; break;
-          case 'change': label = `${x} → ${y} 증감률`; result = (y >= x ? '+' : '') + fix((y - x) / x * 100) + ' %'; break;
+          case 'change': {
+            const rate = fix((y - x) / x * 100);
+            label = `${x} → ${y} 증감률`;
+            result = (rate >= 0 ? '+' : '') + rate + ' %';
+            break;
+          }
           case 'addP': label = `${y}에 ${x}% 더하기`; result = fix(y * (1 + x / 100)); break;
           case 'subP': label = `${y}에서 ${x}% 빼기`; result = fix(y * (1 - x / 100)); break;
         }
@@ -295,7 +313,7 @@ function formatConvertedNumber(value) {
 
 tool({
   id: 'unit-converter', cat: CAT, name: '범용 단위 변환기',
-  desc: '길이, 넓이, 무게, 온도, 부피, 속도의 단위를 변환하고 전체 환산표를 표시합니다.',
+  desc: '단위를 바꾸고 전체 환산표를 확인합니다.',
   keywords: '단위 변환 길이 넓이 면적 무게 질량 온도 섭씨 화씨 켈빈 부피 속도 unit converter length area weight temperature volume speed',
   render(root) {
     const initial = UNIT_CATEGORIES['length'];
@@ -342,9 +360,27 @@ tool({
   },
 });
 
+function generationCount(value) {
+  const count = Number(value);
+  if (!Number.isInteger(count) || count < 1 || count > 100_000)
+    throw new Error('개수는 1~100,000 사이의 정수로 입력하세요.');
+  return count;
+}
+
+function randomBelow(size) {
+  const limit = Math.floor(2 ** 53 / size) * size;
+  const words = new Uint32Array(2);
+  let value;
+  do {
+    crypto.getRandomValues(words);
+    value = (words[0] & 0x1fffff) * 2 ** 32 + words[1];
+  } while (value >= limit);
+  return value % size;
+}
+
 tool({
   id: 'random-number', cat: CAT, name: '랜덤 숫자 생성기',
-  desc: '지정 범위에서 랜덤한 정수 또는 실수를 생성합니다.',
+  desc: '원하는 범위에서 무작위 정수나 실수를 뽑습니다.',
   keywords: 'random number generate dice',
   render(root) {
     const io = makeIO(root, {
@@ -356,23 +392,35 @@ tool({
         { id: 'type', label: '유형', type: 'select', values: [['int', '정수'], ['float', '실수']] },
         { id: 'unique', label: '중복 없이', type: 'checkbox' },
       ],
+      note: '한 번에 10만 개까지 생성합니다. 중복 제외는 정수만 지원합니다.',
       actions: [{ id: 'gen', label: '생성' }],
       process(_, o) {
-        const min = parseFloat(o.min), max = parseFloat(o.max), count = Math.max(1, +o.count);
+        const min = parseFloat(o.min), max = parseFloat(o.max), count = generationCount(o.count);
+        if (!Number.isFinite(min) || !Number.isFinite(max)) throw new Error('최소와 최대를 입력하세요.');
         if (min > max) throw new Error('최소가 최대보다 큽니다.');
-        const rndFloat = () => min + (max - min) * (crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32);
-        if (o.unique && o.type === 'int') {
-          const range = Math.floor(max) - Math.ceil(min) + 1;
-          if (count > range) throw new Error(`중복 없이 ${count}개를 뽑기엔 범위가 좁습니다 (${range}개).`);
-          const pool = Array.from({ length: range }, (_, i) => Math.ceil(min) + i);
-          for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rndFloat() % 1 * (i + 1)) % (i + 1); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-          return pool.slice(0, count).join('\n');
+        if (o.type === 'float') {
+          return Array.from({ length: count }, () => {
+            const ratio = crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+            const value = min * (1 - ratio) + max * ratio;
+            return Math.max(min, Math.min(max, +value.toFixed(6)));
+          }).join('\n');
         }
-        const out = [];
-        for (let i = 0; i < count; i++) out.push(o.type === 'int' ? Math.floor(rndFloat() % 1 * (Math.floor(max) - Math.ceil(min) + 1)) + Math.ceil(min) : +rndFloat().toFixed(6));
-        return out.join('\n');
+        const lo = Math.ceil(min), hi = Math.floor(max), range = hi - lo + 1;
+        if (range < 1) throw new Error('범위에 정수가 없습니다.');
+        if (![lo, hi, range].every(Number.isSafeInteger)) throw new Error('안전하게 계산할 수 있는 정수 범위를 넘습니다.');
+        if (!o.unique) return Array.from({ length: count }, () => lo + randomBelow(range)).join('\n');
+        if (count > range) throw new Error(`중복 없이 ${count}개를 뽑기엔 범위가 좁습니다 (${range}개).`);
+        // Partial Fisher–Yates stores only the slots moved during sampling.
+        const swaps = new Map();
+        return Array.from({ length: count }, (_, i) => {
+          const last = range - i - 1, index = randomBelow(last + 1);
+          const picked = swaps.get(index) ?? index;
+          swaps.set(index, swaps.get(last) ?? last);
+          return lo + picked;
+        }).join('\n');
       },
     });
+    io.optEls.type.addEventListener('change', () => { io.optEls.unique.disabled = io.optEls.type.value === 'float'; });
     io.run();
   },
 });
@@ -495,8 +543,8 @@ function analyzeNanoId(value, alphabet) {
 
 tool({
   id: 'uuid-generate', cat: CAT, name: 'UUID / ULID / NanoID 생성·분석기',
-  desc: '고유 식별자를 생성하거나 UUID·ULID의 메타데이터와 NanoID의 형식을 분석합니다.',
-  keywords: 'uuid guid ulid nanoid unique id generate analyze validate timestamp variant entropy random v1 v4 v6 v7',
+  desc: '식별자를 만들거나 형식과 생성 시각을 확인합니다.',
+  keywords: 'uuid guid ulid nanoid unique id generate analyze validate timestamp variant entropy random v1 v4 v6 v7 메타데이터',
   render(root) {
     const io = makeIO(root, {
       inputs: [{ id: 'input', label: '분석할 식별자', rows: 2, placeholder: 'UUID, ULID 또는 NanoID를 입력하세요.' }],
@@ -511,7 +559,7 @@ tool({
       ],
       actions: [{ id: 'gen', label: '생성' }, { id: 'analyze', label: '분석' }],
       outputHTML: true, autorun: false,
-      note: '자동 분석은 형식으로 UUID·ULID를 판별하고, 그 외 값은 지정한 NanoID 알파벳으로 검사합니다. UUID v1의 Node 필드가 실제 MAC 주소라고 단정할 수는 없습니다.',
+      note: 'UUID와 ULID 이외의 값은 NanoID 알파벳으로 검사합니다. UUID v1의 Node 값은 실제 MAC 주소와 다를 수 있습니다.',
       process(text, o, action) {
         if (action === 'analyze') {
           const value = text.trim();
@@ -540,7 +588,7 @@ tool({
 
 tool({
   id: 'random-port', cat: CAT, name: '랜덤 포트 생성기',
-  desc: '사용 가능한 범위(1024~65535)에서 랜덤 포트 번호를 생성합니다.',
+  desc: '1024~65535 범위에서 포트 번호를 무작위로 뽑습니다.',
   keywords: 'random port tcp udp',
   render(root) {
     const io = makeIO(root, {
@@ -549,14 +597,12 @@ tool({
         { id: 'range', label: '범위', type: 'select', values: [['user', '등록 포트 (1024~49151)'], ['dynamic', '동적 포트 (49152~65535)'], ['all', '전체 비특권 (1024~65535)']] },
         { id: 'count', label: '개수', type: 'number', value: 5, size: 80 },
       ],
+      note: '한 번에 10만 개까지 생성합니다. 실제 포트 사용 여부는 확인하지 않습니다.',
       actions: [{ id: 'gen', label: '생성' }],
       process(_, o) {
         const ranges = { user: [1024, 49151], dynamic: [49152, 65535], all: [1024, 65535] };
         const [lo, hi] = ranges[o.range];
-        const out = [];
-        for (let i = 0; i < Math.max(1, +o.count); i++)
-          out.push(lo + (crypto.getRandomValues(new Uint32Array(1))[0] % (hi - lo + 1)));
-        return out.join('\n');
+        return Array.from({ length: generationCount(o.count) }, () => lo + randomBelow(hi - lo + 1)).join('\n');
       },
     });
     io.run();

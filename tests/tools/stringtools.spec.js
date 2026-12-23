@@ -34,6 +34,8 @@ const cases = [
   { name: 'slugify: 한글 제거 옵션', tool: 'slugify', options: { '한글 유지': false }, inputs: 'Hello 안녕 World', output: 'hello-world' },
 
   // 텍스트 통계
+  { name: 'text-stats: 이모지와 빈 줄의 코드 포인트 수 및 바이트 수', tool: 'text-stats', inputs: '한😀\n\n글',
+    kv: { '글자 수 (공백 포함)': '5', '바이트 (UTF-8)': '12', '단어 수': '2', '줄 수': '3', '빈 줄 제외 줄 수': '2', '문단 수': '2' } },
   {
     name: 'text-stats: 기본 통계', tool: 'text-stats', inputs: 'Hello world\nhello',
     kv: {
@@ -50,6 +52,7 @@ const cases = [
   { name: 'hangul-tools: 자모 분해', tool: 'hangul-tools', options: { '변환': 'jamo' }, inputs: '한', output: 'ㅎㅏㄴ' },
 
   // Lorem Ipsum — 첫 문장은 항상 고정 문구
+  { name: 'lorem-ipsum: 한글 단어 수', tool: 'lorem-ipsum', options: { '언어': 'ko', '단위': 'word', '개수': 4 }, action: '생성', output: /^[가-힣]+(?: [가-힣]+){3}$/ },
   {
     name: 'lorem-ipsum: 영문 첫 문장은 고정', tool: 'lorem-ipsum',
     options: { '언어': 'en', '단위': 'sent', '개수': 1 }, action: '생성',
@@ -125,8 +128,15 @@ test('dummy-data: CSV 헤더와 행 수', async ({ page }) => {
   expect(lines).toHaveLength(3); // 헤더 + 2행
 });
 
-test('emoji-picker: 로컬 전체 데이터에서 한국어·영어로 검색하고 복사한다', async ({ page, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+test('emoji-picker: 로컬 전체 데이터에서 한국어·영어로 검색하고 복사한다', async ({ page, context, browserName }) => {
+  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  else await page.addInitScript(() => {
+    // Firefox and WebKit do not expose Playwright clipboard permissions.
+    let text;
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async value => { text = value; }, readText: async () => text },
+    });
+  });
   const externalRequests = [];
   page.on('request', (request) => {
     if (request.url().includes('/emojibase-data@')) externalRequests.push(request.url());

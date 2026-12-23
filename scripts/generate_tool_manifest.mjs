@@ -42,6 +42,19 @@ if (process.argv.includes('--check')) {
   } else {
     console.log(`도구 메타데이터 ${manifests.length}개가 구현과 일치합니다.`);
   }
+  const inventory = await readFile(resolve(root, 'FEATURES.md'), 'utf8');
+  const remaining = new Map(manifests.map(tool => [tool.id, tool.name]));
+  for (const [, name, id] of inventory.matchAll(/\[([^\]\n]+)\]\(https:\/\/wtools\.movingwoo\.com\/#\/tool\/([^)]+)\)/g)) {
+    if (remaining.get(id) !== name) {
+      console.error(`FEATURES.md 도구 이름, 링크 또는 중복을 확인하세요. ${name} (${id})`);
+      process.exitCode = 1;
+    }
+    remaining.delete(id);
+  }
+  if (remaining.size) {
+    console.error('FEATURES.md에 도구 링크가 없습니다.', [...remaining.keys()].join(', '));
+    process.exitCode = 1;
+  }
 } else {
   await writeFile(target, output);
   console.log(`js/tool-manifest.js에 도구 메타데이터 ${manifests.length}개를 기록했습니다.`);

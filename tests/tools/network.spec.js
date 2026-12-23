@@ -164,6 +164,7 @@ const cases = [
   /* ---------- http-status / mime-types 는 검색 UI라 별도 테스트 ---------- */
 
   // IPv6 서브넷 계산기
+  { name: 'ipv6-ula: 잘못된 서브넷 ID', tool: 'ipv6-ula', options: { '서브넷 ID': '1z234' }, action: '새로 생성', htmlError: '서브넷 ID는 16진수 1~4자리로 입력하세요.' },
   {
     name: 'subnet6: /64 네트워크와 범위', tool: 'subnet6', inputs: '2001:db8:abcd:12::1/64',
     kv: {
@@ -457,10 +458,10 @@ test('mime-types: 확장자와 타입으로 검색', async ({ page }) => {
   await expect(content.locator('table.kv tr')).toHaveCount(0);
 });
 
-test('참조표: 로컬 데이터가 손상되면 한국어 오류를 표시', async ({ page }) => {
+for (const id of ['http-status', 'mime-types']) test(`${id}: 로컬 데이터가 손상되면 한국어 오류를 표시`, async ({ page }) => {
   await page.route('**/assets/data/network-reference.json', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: '{"schema":0}' }));
-  await openTool(page, 'http-status');
+  await openTool(page, id);
   await expect(page.locator('#content .note[role="alert"]')).toHaveText('IANA 참조 데이터를 불러오지 못했습니다.');
 });
 
@@ -490,7 +491,7 @@ test('device-info: 브라우저 정보를 채운다', async ({ page }) => {
   await openTool(page, 'device-info');
   const content = page.locator('#content');
   await expect(content.locator('table.kv tr')).toHaveCount(15);
-  expect(await kvValue(content, 'User-Agent')).toContain('Chrome');
+  expect(await kvValue(content, 'User-Agent')).toBe(await page.evaluate(() => navigator.userAgent));
   expect(await kvValue(content, '뷰포트')).toMatch(/^\d+ × \d+$/);
   expect(await kvValue(content, '화면 해상도')).toMatch(/^\d+ × \d+$/);
   expect(await kvValue(content, '색 심도')).toMatch(/^\d+ bit$/);

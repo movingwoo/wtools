@@ -4,6 +4,11 @@ import { test, expect, toolCases, openTool, ioSection, setOption, fillInputs, cl
 
 const cases = [
   // 산술 / 통계
+  { name: 'statistics: 앞뒤 구분자는 0이 아니다', tool: 'statistics', inputs: '  -3, 0, 6,\n',
+    kv: { '개수 (count)': '3', '평균 (mean)': '1', '중앙값 (median)': '0' } },
+  { name: 'statistics: 빈 목록', tool: 'statistics', inputs: '', htmlError: '숫자를 입력하세요.' },
+  { name: 'statistics: 잘못된 항목이 있으면 합산하지 않는다', tool: 'statistics', inputs: '3,4x,5', htmlError: '목록에 올바른 숫자만 입력하세요.' },
+  { name: 'statistics: 무한대 거부', tool: 'statistics', inputs: '1e400', htmlError: '목록에 올바른 숫자만 입력하세요.' },
   {
     name: 'statistics: 기본 통계량', tool: 'statistics', inputs: '2 4 4 4 5 5 7 9',
     kv: {
@@ -14,6 +19,8 @@ const cases = [
   },
 
   // 비트 연산
+  { name: 'bitwise: 비트 폭보다 큰 시프트', tool: 'bitwise', options: { '연산': 'shl', '비트 폭': '8' }, inputs: ['1', '256'], kv: { '결과 (10진)': '0' } },
+  { name: 'bitwise: 잘못된 입력 안내', tool: 'bitwise', inputs: ['0b12', '2'], htmlError: '2진수, 8진수, 10진수 또는 16진수 정수를 입력하세요.' },
   { name: 'bitwise: AND', tool: 'bitwise', inputs: ['0b1100', '0b1010'], kv: { '결과 (10진)': '8', '결과 (16진)': '0x00000008' } },
   { name: 'bitwise: XOR', tool: 'bitwise', options: { '연산': 'xor' }, inputs: ['0b1100', '0b1010'], kv: { '결과 (10진)': '6' } },
   { name: 'bitwise: NOT (8비트)', tool: 'bitwise', options: { '연산': 'not', '비트 폭': '8' }, inputs: ['0b1100', ''], kv: { '결과 (10진)': '243', '결과 (16진)': '0xF3' } },
@@ -21,6 +28,9 @@ const cases = [
   { name: 'bitwise: 오른쪽 회전 (8비트)', tool: 'bitwise', options: { '연산': 'ror', '비트 폭': '8' }, inputs: ['0b00000001', '1'], kv: { '결과 (10진)': '128' } },
 
   // 수식 계산기 — 줄별 수식이 kvTable의 키가 된다
+  { name: 'math-eval: 소수점·알 수 없는 문자·잘못된 인수', tool: 'math-eval',
+    inputs: '.5 + .25\n1$+2\nsqrt(9, 4)\nfactorial(-1)\nfactorial(171)\n2^3^2',
+    kv: { '.5 + .25': '0.75', '1$+2': /^오류/, 'sqrt(9, 4)': /^오류/, 'factorial(-1)': /^오류/, 'factorial(171)': /^오류/, '2^3^2': '512' } },
   {
     name: 'math-eval: 연산자 우선순위·함수', tool: 'math-eval',
     inputs: '2+3*4\nsqrt(16)\n2^10\nfactorial(5)\n-2^2',
@@ -28,6 +38,8 @@ const cases = [
   },
 
   // 퍼센트 계산기
+  { name: 'percentage: 0 기준 증감률 거부', tool: 'percentage', options: { '계산': 'change', '값 1': 0, '값 2': 5 }, htmlError: '기준값이 0이면 비율을 계산할 수 없습니다.' },
+  { name: 'percentage: 분모 0 거부', tool: 'percentage', options: { '계산': 'isWhat', '값 2': 0 }, htmlError: '기준값이 0이면 비율을 계산할 수 없습니다.' },
   { name: 'percentage: X%의 값', tool: 'percentage', options: { '값 1': 25, '값 2': 200 }, kv: { '25% of 200': '50' } },
   { name: 'percentage: 증감률', tool: 'percentage', options: { '계산': 'change', '값 1': 100, '값 2': 150 }, kv: { '100 → 150 증감률': '+50 %' } },
   { name: 'percentage: A는 B의 몇 %', tool: 'percentage', options: { '계산': 'isWhat', '값 1': 30, '값 2': 120 }, kv: { '30는 120의': '25 %' } },
@@ -67,6 +79,9 @@ const cases = [
   { name: 'unit-converter: 잘못된 숫자', tool: 'unit-converter', inputs: '숫자 아님', htmlError: '올바른 숫자를 입력하세요.' },
 
   // 랜덤 숫자 — 형식 검증
+  { name: 'random-port: 잘못된 개수', tool: 'random-port', options: { '개수': 1.5 }, action: '생성', error: '개수는 1~100,000 사이의 정수로 입력하세요.' },
+  { name: 'random-number: 과도한 개수', tool: 'random-number', options: { '개수': 100001 }, action: '생성', error: '개수는 1~100,000 사이의 정수로 입력하세요.' },
+  { name: 'random-number: 정수가 없는 구간', tool: 'random-number', options: { '최소': 1.1, '최대': 1.9 }, action: '생성', error: '범위에 정수가 없습니다.' },
   {
     name: 'random-number: 정수 3개 형식', tool: 'random-number',
     options: { '최소': 1, '최대': 100, '개수': 3 }, action: '생성',
@@ -107,6 +122,25 @@ const cases = [
 ];
 
 toolCases('math', cases);
+
+for (const [min, max, count] of [[-3, -1, 3], [0, 5_000_000_000, 2]]) {
+  test(`random-number: ${min}~${max} 구간에서 중복 없이 ${count}개 추출`, async ({ page }) => {
+    await openTool(page, 'random-number');
+    const io = ioSection(page);
+    await setOption(io, '최소', min);
+    await setOption(io, '최대', max);
+    await setOption(io, '개수', count);
+    await setOption(io, '중복 없이', true);
+    await clickAction(io, '생성');
+    const out = io.locator('textarea.out');
+    await expect(out).toHaveValue(/^-?\d+(?:\n-?\d+)+$/);
+    const values = (await out.inputValue()).split('\n').map(Number);
+    expect(values).toHaveLength(count);
+    expect(new Set(values).size).toBe(count);
+    expect(Math.min(...values)).toBeGreaterThanOrEqual(min);
+    expect(Math.max(...values)).toBeLessThanOrEqual(max);
+  });
+}
 
 test('unit-converter: 이름·ID·설명·키워드로 검색', async ({ page }) => {
   await page.goto('/');

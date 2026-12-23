@@ -838,6 +838,42 @@ test('image-convert: EXIF orientation을 미리보기와 결과에 한 번만 �
 
 /* ---------- bg-remove ---------- */
 
+for (const [id, result, label = IMAGE_LABEL] of [
+  ['bg-remove', 'canvas'], ['image-palette', 'table.kv'], ['image-ascii-art', 'pre.mono'],
+  ['favicon-gen', 'textarea.mono', '이미지 선택 (512px 이상 정사각형 권장)'],
+]) {
+  test(`${id}: 손상 파일은 이전 결과를 지우고 다시 업로드할 수 있다`, async ({ page }) => {
+    await openTool(page, id);
+    const body = page.locator('.tool-body');
+    const upload = buffer => uploadFile(body, label, { name: 'sample.png', mimeType: 'image/png', buffer });
+    await upload(RED_PNG);
+    await expect(body.locator(result)).toBeVisible();
+    await upload(Buffer.from('broken'));
+    await expect(body.locator('.error[role="alert"]')).toContainText(/이미지/);
+    await expect(body.locator(result)).toHaveCount(0);
+    await upload(BANDS_PNG);
+    await expect(body.locator(result)).toBeVisible();
+    await expect(body.locator('.error[role="alert"]')).toHaveCount(0);
+  });
+}
+
+test('image-palette: 파일 교체와 화면 이탈 시 비트맵을 해제한다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const close = ImageBitmap.prototype.close;
+    window.closedBitmaps = 0;
+    ImageBitmap.prototype.close = function () { window.closedBitmaps++; return close.call(this); };
+  });
+  await openTool(page, 'image-palette');
+  const body = page.locator('.tool-body');
+  for (const buffer of [RED_PNG, BANDS_PNG]) {
+    await uploadFile(body, IMAGE_LABEL, { name: 'sample.png', mimeType: 'image/png', buffer });
+    await expect(body.locator('table.kv')).toBeVisible();
+  }
+  expect(await page.evaluate(() => window.closedBitmaps)).toBe(1);
+  await openTool(page, 'base64');
+  expect(await page.evaluate(() => window.closedBitmaps)).toBe(2);
+});
+
 test('bg-remove: 흰 배경이 투명해지고 픽셀은 남는다', async ({ page }) => {
   await openTool(page, 'bg-remove');
   const content = page.locator('#content');

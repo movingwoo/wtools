@@ -8,6 +8,7 @@
   },
   "scripts": {
     "test": "playwright test",
+    "test:tools": "playwright test --config=playwright.tools.config.js",
     "test:collect": "playwright test --list"
   },
   "devDependencies": {

@@ -1,9 +1,42 @@
 # W-Tools Development and Release Guide
 
-This guide applies to the long-term effort to replace external runtime dependencies with first-party
-implementations and to subsequent general development. Its purpose is to keep the static-site, lazy-loading,
-offline, and minimum-browser contracts intact without accumulating UI and algorithm code in the existing
-tool modules, and to ship the work in small increments.
+W-Tools runs directly from this repository using browser APIs and local ES modules.
+Use the [tool inventory](FEATURES.md) for supported formats, the [maintenance checklist](DEPENDENCY_UPDATE.md)
+for standards and test dependencies, and the [hosting guide](STATIC_HOSTING.md) for deployment.
+
+## Run locally
+
+Serve the repository root with `python3 -m http.server 8000 --bind 127.0.0.1`.
+Open [the home page](http://localhost:8000/) and reload a
+[direct tool link](http://localhost:8000/#/tool/base64). The site needs no package installation.
+Use Node.js 22 for repository scripts and browser tests.
+
+## Add or change a tool
+
+1. Register the tool with `tool({...})` in the matching `js/tools/*.js` module. Use a unique lowercase
+   kebab-case ID, an exact category from `js/core.js`, and a short Korean name. For a new module, add
+   its basename to `scripts/generate_tool_manifest.mjs` and its path to `RUNTIME_ASSETS` in `sw.js`.
+2. Describe the action and result in one Korean sentence in `desc`. Put search aliases in `keywords`.
+   Give examples near the input. Keep limits, compatibility warnings and external transfer details
+   next to the relevant action. Declare any external lookup in `externalRequest`.
+3. Use `makeIO` for ordinary text inputs. Its `process` receives a string for one input or an object
+   keyed by input ID for multiple inputs. Set `autorun: false` for expensive tasks and use
+   `cancelable: true` to receive an `AbortSignal` as the fourth argument. Use `h` for custom controls.
+   Keep state inside `render` and release resources when the user leaves the tool.
+4. In [FEATURES.md](FEATURES.md), list each tool once as
+   `[name](https://wtools.movingwoo.com/#/tool/id)` with its exact name, ID and supported scope.
+   Update [README.md](README.md) when the public overview or setup changes.
+5. Add a case to `tests/tools/<module>.spec.js`. Use `toolCases` for inputs and expected outputs,
+   or `openTool` in a custom test for uploads, downloads and multi-step work.
+6. Regenerate metadata and the cache revision in that order. Run the static checks and browser tests
+   described in [verification](#5-verification-requirements).
+
+```sh
+node scripts/generate_tool_manifest.mjs
+python3 scripts/update_cache_version.py
+node scripts/generate_tool_manifest.mjs --check
+python3 scripts/validate_static.py
+```
 
 ## 1. Core principles
 
@@ -15,10 +48,8 @@ tool modules, and to ship the work in small increments.
   `tests/` and follow [the test dependency checklist](DEPENDENCY_UPDATE.md) for updates.
 - Prefer standard Web APIs. When Chrome/Edge 110, Firefox 115, or Safari 16.4 lacks a required API,
   document the reduced scope or provide a first-party fallback.
-- Do not silently change documented inputs, outputs, file formats, or interoperability while replacing a
-  dependency. Treat any necessary reduction in support as a separate product change.
-- Limit each change to one external component or a small set that must be replaced together. Do not hold
-  completed work for a big-bang migration at the end of a phase.
+- Preserve documented inputs, outputs, file formats and interoperability. Review a reduction in
+  support as a separate product change. Keep changes small enough to verify independently.
 
 ## 2. Code placement and dependency direction
 
@@ -117,28 +148,67 @@ Keep data in the reviewed asset paths in `scripts/runtime_assets.py`. Standard t
 dictionary, FIGlet text fonts and the EFF word list are data. DNS and certificate lookups use
 `connect-src` for explicit user actions. Neither use requires an external script origin.
 
-## 4. External dependency replacement procedure
+## 4. Maintain first-party implementations
 
-1. **Freeze the contract:** Record the currently supported options, formats, errors, and known boundaries
-   in tests before implementing the replacement.
-2. **Implement independently:** Build a UI-independent API under `js/lib/` and verify it directly with
-   published standard vectors.
-3. **Run differential tests:** Feed normal, boundary, and malformed inputs to both the old library and the
-   new implementation. Round trips alone are not evidence of correctness.
-4. **Connect the tool:** Dynamically import the code only for the relevant action. Connect Worker execution,
-   cancellation, and progress for large inputs.
-5. **Cut over atomically:** In the change that makes the new implementation the default, also remove the old
-   loader calls, registry entries, local third-party files, service-worker entries, and obsolete CSP origins.
-6. **Document the result:** Update `FEATURES.md`, user guidance, and the Unreleased section of
-   `CHANGELOG.md` whenever behavior or support scope changes.
-
-Do not silently fall back to the old CDN implementation after an error in production. Such a fallback hides
-defects, breaks the offline contract, and makes the external dependency permanent. Use the old implementation
-only as a test oracle before cutover.
+1. Record supported options, formats, errors and limits in tests before changing the implementation.
+2. Keep the engine independent of the UI under `js/lib/`. Use published vectors and compare with an
+   independent implementation. A round trip can hide the same bug in a reader and writer.
+3. Load the engine at the relevant action. Test cancellation, progress, offline use and retry on failure.
+   Keep external reference implementations confined to tests. Never fall back to a CDN in production.
+4. When removing an engine, remove its imports, Worker entry points, cached paths and unused CSP origins
+   together. Review the size budgets and refresh the cache revision.
+5. Update `FEATURES.md`, the tool guidance and the Unreleased section of `CHANGELOG.md` for behavior changes.
 
 ## 5. Verification requirements
 
-Every replacement must pass the following checks:
+### Run browser tests
+
+Use Node.js 22 and Python 3. The [archive test notes](DEPENDENCY_UPDATE.md#first-party-zstandard-bzip2-and-lz4)
+list the native libraries used for independent comparisons. Run from the repository root.
+
+```sh
+cd tests
+npm ci
+npx playwright install chromium firefox webkit
+npm test -- --project=chromium tools/encoding.spec.js
+npm test
+npm run test:tools -- --workers=3
+```
+
+| Command in `tests/` | Coverage |
+|---|---|
+| `npm test -- --project=chromium` | Complete suite, including app shell, offline use, accessibility and every tool |
+| `npm test` | Chromium suite plus Firefox and WebKit smoke, formatting, crypto, rendering and media tests |
+| `npm run test:tools` | All per-tool specs on all three engines, with a separate coverage check for each |
+| `npm run test:tools -- --project=firefox` | Per-tool audit on a single engine |
+
+The audit counts a tool when a passing case in `tests/tools/` opened it through `openTool`.
+The reporter fails on missing IDs from the manifest. Rendering alone and skipped tests do not count.
+Use ordinary `npm test` for a filtered run. For a focused check outside the smoke suite, run
+`npx playwright test --config=playwright.tools.config.js --reporter=list --project=webkit tools/encoding.spec.js`.
+
+Stub external requests, generate file and key material at test time, and keep the console error guard
+enabled. The emoji copy test uses a clipboard stub outside Chromium.
+
+For imports inside a module Worker, use `moduleTest` from `tests/module-failure-fixture.js`.
+Each case gets a local HTTP server that forwards requests to the test site. Add the module pathname
+to `blockedImports` to return HTTP 503, check the Korean error, remove the path and retry the operation.
+This works even when the browser does not expose Worker imports to Playwright routing.
+
+### Check compatibility and standards
+
+Run `node scripts/check_browser_compat.mjs` for syntax and API checks. The
+[compatibility workflow](.github/workflows/compatibility.yml) runs the closest available older engines.
+The [validation workflow](.github/workflows/validate.yml) lists the static, unit and reference checks.
+Run these from the repository root to verify the supported cases in the pinned upstream suites.
+
+```sh
+python3 scripts/check_jsonpath_specs.py --run-pinned
+python3 scripts/check_jmespath_specs.py --run-pinned
+python3 scripts/check_json_schema_specs.py --run-pinned
+```
+
+### Review behavior changes
 
 - Published standard vectors and the project's existing browser contract tests
 - For version-sensitive syntax tokenizers and formatters, keep the supported language baseline, official source, and

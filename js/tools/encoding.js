@@ -6,6 +6,26 @@ import { runPki, digestBytes, hmacBytes } from '../lib/crypto/worker-client.js';
 const CAT = '인코딩 / 디코딩';
 const STD_B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
+function customAlphabet(text, size) {
+  const chars = [...text];
+  if (chars.length !== size || new Set(chars).size !== size)
+    throw new Error(`커스텀 알파벳은 서로 다른 ${size}자여야 합니다.`);
+  if (/[\s=]/.test(text)) throw new Error('커스텀 알파벳에서 공백과 패딩 문자(=)를 제외하세요.');
+  return chars;
+}
+
+function unpad(text, base) {
+  const chars = [...text.replace(/\s/g, '')];
+  const total = chars.length;
+  while (chars.at(-1) === '=') chars.pop();
+  const group = base === 64 ? 4 : 8;
+  const lengths = base === 64 ? [0, 2, 3] : [0, 2, 4, 5, 7];
+  const padded = Math.ceil(chars.length / group) * group;
+  if (!lengths.includes(chars.length % group) || chars.includes('=') || (total !== chars.length && total !== padded))
+    throw new Error(`Base${base} 길이와 패딩을 확인하세요.`);
+  return chars;
+}
+
 function b64Encode(bytes, alphabet = STD_B64, pad = '=') {
   let out = '';
   for (let i = 0; i < bytes.length; i += 3) {
@@ -15,12 +35,12 @@ function b64Encode(bytes, alphabet = STD_B64, pad = '=') {
     out += rem > 1 ? alphabet[(n >> 6) & 63] : pad;
     out += rem > 2 ? alphabet[n & 63] : pad;
   }
-  return pad ? out : out.replace(new RegExp(`\\${pad}+$`), '');
+  return out;
 }
-function b64Decode(str, alphabet = STD_B64, pad = '=') {
+function b64Decode(str, alphabet) {
   const map = {};
   [...alphabet].forEach((c, i) => (map[c] = i));
-  const clean = [...str.replace(/\s/g, '')].filter((c) => c !== pad).join('');
+  const clean = unpad(str, 64);
   const bytes = [];
   for (let i = 0; i < clean.length; i += 4) {
     const chunk = clean.slice(i, i + 4);
@@ -39,8 +59,8 @@ function b64Decode(str, alphabet = STD_B64, pad = '=') {
 
 tool({
   id: 'base64', cat: CAT, name: 'Base64 인코딩/디코딩',
-  desc: '텍스트를 Base64로 변환하거나 복원합니다. 커스텀 알파벳과 URL-safe를 지원합니다.',
-  keywords: 'b64 encode decode',
+  desc: '텍스트를 표준·URL-safe·사용자 지정 Base64로 변환하거나 복원합니다.',
+  keywords: 'b64 encode decode 커스텀 알파벳',
   transfer: {
     inputs: [{ id: 'input', label: '입력', accepts: ['text', 'base64'] }],
     outputs: [
@@ -70,12 +90,11 @@ tool({
         let alpha = STD_B64;
         if (o.alpha === 'url') alpha = STD_B64.slice(0, 62) + '-_';
         if (o.alpha === 'custom') {
-          alpha = o.custom;
-          if (new Set(alpha).size !== 64) throw new Error('커스텀 알파벳은 서로 다른 64자여야 합니다.');
+          alpha = customAlphabet(o.custom, 64);
         }
         const pad = o.pad ? '=' : '';
         return action === 'dec'
-          ? bytesToStr(b64Decode(text, alpha, '='))
+          ? bytesToStr(b64Decode(text, alpha))
           : b64Encode(strToBytes(text), alpha, pad);
       },
     });
@@ -96,13 +115,13 @@ function b32Encode(bytes, alphabet = STD_B32, pad = '=') {
     }
   }
   if (bits > 0) out += alphabet[(value << (5 - bits)) & 31];
-  if (pad) while (out.length % 8) out += pad;
+  if (pad) out += pad.repeat((8 - Math.ceil(bytes.length * 8 / 5) % 8) % 8);
   return out;
 }
-function b32Decode(str, alphabet = STD_B32, pad = '=') {
+function b32Decode(str, alphabet) {
   const map = {};
   [...alphabet].forEach((c, i) => (map[c] = i));
-  const clean = [...str.toUpperCase().replace(/\s/g, '')].filter((c) => c !== pad).join('');
+  const clean = unpad(str.toUpperCase(), 32);
   let bits = 0, value = 0;
   const bytes = [];
   for (const c of clean) {
@@ -119,8 +138,8 @@ function b32Decode(str, alphabet = STD_B32, pad = '=') {
 
 tool({
   id: 'base32', cat: CAT, name: 'Base32 인코딩/디코딩',
-  desc: '텍스트를 Base32(RFC 4648)로 변환하거나 복원합니다. 표준·Extended Hex·커스텀 알파벳을 지원합니다.',
-  keywords: 'b32 encode decode otp secret rfc4648',
+  desc: '텍스트를 표준·확장 Hex·사용자 지정 Base32로 변환하거나 복원합니다.',
+  keywords: 'b32 encode decode otp secret rfc4648 커스텀 알파벳 Extended Hex',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: '입력', placeholder: 'Hello, World!' }],
@@ -134,12 +153,11 @@ tool({
         let alpha = STD_B32;
         if (o.alpha === 'hex') alpha = HEX_B32;
         if (o.alpha === 'custom') {
-          alpha = o.custom.toUpperCase();
-          if (new Set(alpha).size !== 32) throw new Error('커스텀 알파벳은 서로 다른 32자여야 합니다.');
+          alpha = customAlphabet(o.custom.toUpperCase(), 32);
         }
         const pad = o.pad ? '=' : '';
         return action === 'dec'
-          ? bytesToStr(b32Decode(text, alpha, '='))
+          ? bytesToStr(b32Decode(text, alpha))
           : b32Encode(strToBytes(text), alpha, pad);
       },
     });
@@ -187,8 +205,8 @@ async function sha256d(bytes, signal) {
 
 tool({
   id: 'base58', cat: CAT, name: 'Base58 인코딩/디코딩',
-  desc: 'Base58(비트코인/리플/플리커 알파벳)로 변환하거나 복원합니다. Base58Check 체크섬을 지원합니다.',
-  keywords: 'base58 b58 bitcoin btc address wif ripple flickr ipfs check checksum',
+  desc: 'Base58을 변환하고 Base58Check 체크섬을 확인합니다.',
+  keywords: 'base58 b58 bitcoin btc address wif ripple flickr ipfs check checksum 비트코인 리플 플리커',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: '입력', placeholder: 'Hello, World!' }],
@@ -205,7 +223,7 @@ tool({
         if (action === 'dec') {
           let bytes = b58Decode(text, alphabet);
           if (o.check) {
-            if (bytes.length < 5) throw new Error('Base58Check 데이터가 체크섬(4바이트)보다 짧습니다.');
+            if (bytes.length < 4) throw new Error('Base58Check 데이터가 체크섬(4바이트)보다 짧습니다.');
             const payload = bytes.slice(0, -4), expected = (await sha256d(payload, signal)).slice(0, 4);
             const actual = bytes.slice(-4);
             if (expected.some((b, i) => b !== actual[i]))
@@ -221,7 +239,7 @@ tool({
         withSum.set((await sha256d(bytes, signal)).slice(0, 4), bytes.length);
         return b58Encode(withSum, alphabet);
       },
-      note: 'Base58Check를 켜면 인코딩 시 체크섬을 추가하고, 디코딩 시 검증합니다.',
+      note: 'Base58Check를 켜면 체크섬을 붙이고 복원할 때 검증합니다.',
     });
   },
 });
@@ -245,7 +263,9 @@ function b85Encode(bytes, alphabet, zeroShortcut) {
   return out;
 }
 function b85Decode(str, alphabet, zeroShortcut) {
-  const clean = str.replace(/\s/g, '').replace(/^<~/, '').replace(/~>$/, '');
+  let clean = str.replace(/\s/g, '');
+  if (zeroShortcut) clean = clean.replace(/^<~/, '').replace(/~>$/, '');
+  if (!zeroShortcut && clean.length % 5) throw new Error('Z85는 5자씩 입력하세요.');
   const bytes = [];
   let group = [];
   const flush = () => {
@@ -253,6 +273,7 @@ function b85Decode(str, alphabet, zeroShortcut) {
     if (rem === 1) throw new Error('Base85 그룹이 1글자만 남아 복원할 수 없습니다.');
     let n = 0;
     for (let j = 0; j < 5; j++) n = n * 85 + (j < rem ? group[j] : 84);
+    if (n > 0xffffffff) throw new Error('Base85 그룹이 32비트 범위를 넘습니다.');
     for (let j = 3; j >= 0; j--) { if (3 - j < rem - 1) bytes.push(Math.floor(n / 256 ** j) % 256); }
     group = [];
   };
@@ -269,7 +290,7 @@ function b85Decode(str, alphabet, zeroShortcut) {
 
 tool({
   id: 'base85', cat: CAT, name: 'Base85 인코딩/디코딩',
-  desc: 'Ascii85(btoa), Adobe(<~ ~>), Z85 형식으로 변환하거나 복원합니다.',
+  desc: 'Ascii85·Adobe·Z85로 변환하거나 복원합니다.',
   keywords: 'base85 b85 ascii85 a85 adobe z85 zeromq btoa git binary patch',
   render(root) {
     makeIO(root, {
@@ -296,8 +317,8 @@ tool({
 
 tool({
   id: 'url-encode', cat: CAT, name: 'URL 인코딩/디코딩',
-  desc: 'URL 퍼센트 인코딩(%XX)을 적용하거나 해제합니다.',
-  keywords: 'percent encodeURIComponent urlencode urldecode query escape',
+  desc: 'URL 전체 또는 일부에 퍼센트 인코딩을 적용하거나 해제합니다.',
+  keywords: 'percent encodeURIComponent urlencode urldecode query escape %XX',
   transfer: {
     inputs: [{ id: 'input', label: '입력', accepts: ['url', 'text'] }],
     outputs: [{ id: 'url', label: 'URL 결과', type: 'url' }],
@@ -312,7 +333,10 @@ tool({
         when: ({ result }) => { new URL(String(result)); return true; },
       },
       process(text, o, action) {
-        if (action === 'dec') return decodeURIComponent(text.replace(/\+/g, '%20'));
+        if (action === 'dec') {
+          try { return o.mode === 'uri' ? decodeURI(text) : decodeURIComponent(text.replace(/\+/g, '%20')); }
+          catch { throw new Error('URL의 % 인코딩과 UTF-8 형식을 확인하세요.'); }
+        }
         return o.mode === 'uri' ? encodeURI(text) : encodeURIComponent(text);
       },
     });
@@ -321,8 +345,8 @@ tool({
 
 tool({
   id: 'url-parser', cat: CAT, name: 'URL 파서',
-  desc: 'URL을 프로토콜, 호스트, 경로, 쿼리 파라미터 등으로 분해합니다.',
-  keywords: 'uri url parse query string qs parameter params',
+  desc: 'URL에서 호스트, 경로, 쿼리 값을 확인합니다.',
+  keywords: 'uri url parse query string qs parameter params 프로토콜 파라미터',
   transfer: {
     inputs: [{ id: 'input', label: 'URL', accepts: ['url'] }],
     outputs: [{ id: 'url', label: '원본 URL', type: 'url' }],
@@ -334,7 +358,9 @@ tool({
       transferOutput: { id: 'url', value: ({ input }) => input },
       process(text) {
         if (!text.trim()) return '';
-        const u = new URL(text.trim());
+        let u;
+        try { u = new URL(text.trim()); }
+        catch { throw new Error('프로토콜을 포함한 올바른 URL을 입력하세요.'); }
         const rows = [
           ['프로토콜', u.protocol], ['호스트', u.host], ['호스트명', u.hostname],
           ['포트', u.port || '(기본값)'], ['경로', u.pathname], ['쿼리 문자열', u.search || '(없음)'],
@@ -483,8 +509,8 @@ function idnScripts(label) {
 
 tool({
   id: 'punycode', cat: CAT, name: 'Punycode / IDN 변환',
-  desc: '한글·유니코드 도메인과 ASCII(xn--) 표기를 상호 변환합니다.',
-  keywords: 'punycode idn idna xn-- 국제화 도메인 한글도메인 한국 domain unicode rfc3492',
+  desc: '한글 등 유니코드 도메인과 xn-- 표기를 서로 바꿉니다.',
+  keywords: 'punycode idn idna xn-- 국제화 도메인 한글도메인 한국 domain unicode rfc3492 ASCII',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: '도메인 또는 URL', rows: 2, value: '한글.한국' }],
@@ -494,6 +520,7 @@ tool({
         if (!trimmed) return '';
         // URL이면 호스트만 바꾸고 나머지 구조는 그대로 둔다.
         const urlMatch = trimmed.match(/^([a-z][\w+.-]*:\/\/)?([^/?#]+)(.*)$/i);
+        if (!urlMatch) throw new Error('도메인을 해석할 수 없습니다.');
         const [, scheme = '', authority, rest = ''] = urlMatch;
         const hostMatch = authority.match(/^(?:([^@]*)@)?([^:]+)(:\d+)?$/);
         if (!hostMatch) throw new Error('도메인을 해석할 수 없습니다.');
@@ -540,7 +567,7 @@ const NAMED_ENT = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apo
 
 tool({
   id: 'html-entities', cat: CAT, name: 'HTML 엔티티 인코딩/디코딩',
-  desc: 'HTML 특수문자를 엔티티(&amp;lt; 등)로 변환하거나 복원합니다.',
+  desc: 'HTML 특수문자와 &lt; 같은 엔티티를 서로 바꿉니다.',
   keywords: 'escape unescape',
   render(root) {
     makeIO(root, {
@@ -623,8 +650,8 @@ function encodedWordDecode(text) {
 
 tool({
   id: 'quoted-printable', cat: CAT, name: 'Quoted-Printable 인코딩/디코딩',
-  desc: '메일 본문의 Quoted-Printable(=XX)과 헤더의 encoded-word(=?UTF-8?Q?...?=)를 변환합니다.',
-  keywords: 'quoted printable qp mime email rfc2045 rfc2047 encoded word header 메일',
+  desc: '메일 본문과 제목을 Quoted-Printable로 변환하거나 복원합니다.',
+  keywords: 'quoted printable qp mime email rfc2045 rfc2047 encoded word header 메일 헤더 encoded-word',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: '입력', rows: 6, placeholder: '한글 메일 제목' }],
@@ -640,14 +667,14 @@ tool({
         if (action === 'dec') return bytesToStr(qpDecode(text));
         return qpEncode(strToBytes(text), o.wrap ? 76 : 0);
       },
-      note: '인코딩 결과의 줄바꿈은 메일 규격대로 CRLF입니다. encoded-word는 공백을 "_"로 적습니다.',
+      note: '줄바꿈은 CRLF, encoded-word의 공백은 밑줄(_)로 표시합니다.',
     });
   },
 });
 
 tool({
   id: 'unicode-escape', cat: CAT, name: 'Unicode 이스케이프',
-  desc: '텍스트를 \\uXXXX 등 유니코드 이스케이프로 변환하거나 복원합니다.',
+  desc: '문자를 유니코드 이스케이프로 바꾸거나 원문을 복원합니다.',
   keywords: 'escape codepoint',
   render(root) {
     makeIO(root, {
@@ -705,7 +732,7 @@ const MORSE_REV = Object.fromEntries(Object.entries(MORSE).map(([k, v]) => [v, k
 
 tool({
   id: 'morse', cat: CAT, name: '모스 부호 인코딩/디코딩',
-  desc: '텍스트 ↔ 모스 부호를 변환합니다. 단어 구분은 / 를 사용합니다.',
+  desc: '영문·숫자와 모스 부호를 서로 바꾸며 단어는 /로 구분합니다.',
   keywords: 'morse code',
   render(root) {
     makeIO(root, {
@@ -730,8 +757,8 @@ tool({
 
 tool({
   id: 'text-binary', cat: CAT, name: '텍스트 ↔ 이진수 변환',
-  desc: '텍스트를 바이트 단위 2진수(UTF-8)로 변환하거나 복원합니다.',
-  keywords: 'binary ascii bits',
+  desc: '텍스트와 UTF-8 바이트의 이진수 표기를 서로 바꿉니다.',
+  keywords: 'binary ascii bits 2진수',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: '입력', placeholder: 'Hi 또는 01001000 01101001' }],
@@ -778,8 +805,8 @@ function toBase(n, base) {
 
 tool({
   id: 'base-convert', cat: CAT, name: '진법 변환',
-  desc: '정수를 2진수, 8진수, 10진수, 16진수 등 임의 진법(2~36)으로 변환합니다.',
-  keywords: 'radix binary octal hex decimal',
+  desc: '2~36진수 정수를 다른 진법으로 바꿉니다.',
+  keywords: 'radix binary octal hex decimal 2진수 8진수 10진수 16진수',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: '숫자', rows: 2, placeholder: '255 / 0xFF / 1111_1111' }],
@@ -803,8 +830,8 @@ tool({
 const ROMAN = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
 tool({
   id: 'roman', cat: CAT, name: '로마 숫자 변환',
-  desc: '아라비아 숫자(1~3999) ↔ 로마 숫자를 변환합니다.',
-  keywords: 'roman numeral',
+  desc: '1~3999 사이의 정수와 로마 숫자를 서로 바꿉니다.',
+  keywords: 'roman numeral 아라비아',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: '입력', rows: 2, placeholder: '123 또는 CXXIII' }],
@@ -919,8 +946,8 @@ function validateJwtClaims(payload, options, now = Date.now() / 1000) {
 
 tool({
   id: 'jwt', cat: CAT, name: 'JWT 인코딩/디코딩/검증',
-  desc: 'JWT의 서명과 클레임을 분리해 검증하고 HS/RS/PS/ES 알고리즘으로 생성합니다.',
-  keywords: 'jwt json web token jsonwebtoken bearer sign verify claims',
+  desc: 'JWT를 생성하거나 서명과 클레임을 각각 검증합니다.',
+  keywords: 'jwt json web token jsonwebtoken bearer sign verify claims 클레임 HS RS PS ES',
   transfer: {
     inputs: [{ id: 'input', label: 'JWT 토큰', accepts: ['jwt'] }],
     outputs: [{ id: 'payload-json', label: 'Payload JSON', type: 'json', targets: ['json-format', 'data-convert', 'json-schema'] }],

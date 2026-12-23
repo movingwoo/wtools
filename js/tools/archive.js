@@ -87,7 +87,7 @@ function deflateTool({ id, name, desc, keywords, fileExt }) {
           }
           return outBytes(result, o.ofmt) + `\n\n// ${ratio(inputLength, result.length)}`;
         },
-        note: '압축 레벨이 높아도 결과가 더 작아지지 않을 수 있습니다.',
+        note: '압축 레벨을 높여도 파일이 더 작아지지 않을 수 있습니다.',
       });
 
       // 파일 압축/해제
@@ -136,14 +136,14 @@ function deflateTool({ id, name, desc, keywords, fileExt }) {
     },
   });
 }
-deflateTool({ id: 'gzip', name: 'Gzip 압축/해제', desc: 'Gzip으로 데이터나 파일을 압축하거나 해제합니다.', keywords: 'gzip gz compress file', fileExt: '.gz' });
-deflateTool({ id: 'raw-deflate', name: 'Raw Deflate/Inflate', desc: 'zlib 헤더 없는 raw deflate/inflate를 수행합니다.', keywords: 'deflate inflate raw zlib' });
-deflateTool({ id: 'zlib', name: 'Zlib 압축/해제', desc: 'zlib(deflate) 형식으로 압축하거나 해제합니다.', keywords: 'zlib deflate compress' });
+deflateTool({ id: 'gzip', name: 'Gzip 압축/해제', desc: '텍스트나 파일을 Gzip으로 압축하거나 해제합니다.', keywords: 'gzip gz compress file', fileExt: '.gz' });
+deflateTool({ id: 'raw-deflate', name: 'Raw Deflate/Inflate', desc: '헤더 없이 DEFLATE로 압축하거나 해제합니다.', keywords: 'deflate inflate raw zlib' });
+deflateTool({ id: 'zlib', name: 'Zlib 압축/해제', desc: 'zlib 형식으로 데이터를 압축하거나 해제합니다.', keywords: 'zlib deflate compress' });
 
 /* ---------- LZMA ---------- */
 tool({
   id: 'lzma', cat: CAT, name: 'LZMA 압축/해제',
-  desc: 'LZMA 단독(.lzma) 형식으로 데이터를 브라우저 안에서 압축하거나 해제합니다.',
+  desc: '.lzma 형식으로 데이터를 압축하거나 해제합니다.',
   keywords: 'lzma alone compress decompress 압축 해제 worker',
   render(root) {
     const tasks = new Set();
@@ -182,8 +182,7 @@ tool({
         return result.preview
           + (action === 'comp' ? `\n\n// ${ratio(result.inputLength, result.outputLength)}` : '');
       },
-      note: '.lzma만 지원하며 .xz·LZMA2는 지원하지 않습니다. 입력 최대 256 MiB, 해제 최대 128 MiB·압축률 200:1입니다. '
-        + '바이너리는 Base64·Hex로 출력하세요. 체크섬이 없어 파일 손상을 감지하지 못할 수 있습니다.',
+      note: '.lzma만 지원합니다. 입력은 256 MiB, 해제는 128 MiB·200:1까지입니다. 바이너리는 Base64나 Hex로 출력하세요. 체크섬이 없어 손상을 감지하지 못할 수 있습니다.',
     });
     io.out.before(previewNote);
     io.out.after(save);
@@ -329,29 +328,28 @@ function codecRender({ id, name, ext, levels, note }) {
 
 tool({
   id: 'brotli', cat: CAT, name: 'Brotli 압축/해제',
-  desc: 'Brotli(.br) 데이터를 품질 레벨을 지정해 압축하거나 해제합니다.',
+  desc: 'Brotli 압축 품질을 고르거나 .br 데이터를 해제합니다.',
   keywords: 'brotli br compress decompress web content-encoding 압축 해제 worker',
   render: codecRender({
     id: 'brotli', name: 'Brotli 압축/해제', ext: '.br',
     levels: [['6', '6 (기본)'], ['11', '11 (깊은 탐색)'], ['1', '1 (빠른 탐색)']],
-    note: '공유 사전·확장 윈도 형식은 지원하지 않습니다. 입력 최대 256 MiB, 해제 최대 128 MiB·압축률 200:1입니다. '
-      + '바이너리는 Base64·Hex로 출력하세요. 체크섬이 없어 파일 손상을 감지하지 못할 수 있습니다.',
+    note: '공유 사전과 확장 윈도는 지원하지 않습니다. 입력은 256 MiB, 해제는 128 MiB·200:1까지입니다. 바이너리는 Base64나 Hex로 출력하세요. 체크섬이 없어 손상을 감지하지 못할 수 있습니다.',
   }),
 });
 tool({
   id: 'zstd', cat: CAT, name: 'Zstandard 압축/해제',
-  desc: 'Zstandard(.zst) 데이터를 레벨을 지정해 압축하거나 해제합니다.',
+  desc: 'Zstandard 압축 레벨을 고르거나 .zst 데이터를 해제합니다.',
   keywords: 'zstd zstandard zst compress decompress 압축 해제 worker',
   render: codecRender({
     id: 'zstd', name: 'Zstandard 압축/해제', ext: '.zst',
     levels: [['3', '3 (기본)'], ['10', '10 (깊은 탐색)'], ['19', '19 (최대 탐색)'], ['1', '1 (빠른 탐색)']],
-    note: '외부 사전은 지원하지 않습니다. 입력 최대 256 MiB, 해제·윈도 최대 128 MiB, 압축률 200:1입니다.',
+    note: '외부 사전은 지원하지 않습니다. 입력은 256 MiB, 해제와 윈도는 128 MiB, 압축률은 200:1까지입니다.',
   }),
 });
 
 tool({
   id: 'bzip2', cat: CAT, name: 'Bzip2 해제',
-  desc: 'Bzip2(.bz2) 데이터를 해제합니다. 압축은 지원하지 않습니다.',
+  desc: '.bz2 데이터와 파일을 압축 해제합니다.',
   keywords: 'bzip2 bz2 decompress worker',
   render(root) {
     const tasks = new Set();
@@ -363,7 +361,7 @@ tool({
         { id: 'ofmt', label: '출력 형식', type: 'select', values: [['text', '텍스트'], ['base64', 'Base64'], ['hex', 'Hex']] },
       ],
       actions: [{ id: 'decomp', label: '해제' }],
-      note: '입력 최대 256 MiB, 해제 최대 128 MiB·압축률 200:1입니다.',
+      note: '입력은 256 MiB, 해제는 128 MiB·200:1까지입니다.',
     }, 'bzip2', tasks, true);
 
     root.append(h('h3', { style: { marginTop: '26px' } }, '파일 해제'));
@@ -402,7 +400,7 @@ tool({
 
 tool({
   id: 'lz4', cat: CAT, name: 'LZ4 압축/해제',
-  desc: 'LZ4 프레임 포맷으로 압축하거나 체크섬을 검증하며 해제합니다.',
+  desc: 'LZ4 프레임을 압축하거나 체크섬을 확인하며 해제합니다.',
   keywords: 'lz4 compress fast',
   render(root) {
     const tasks = new Set();
@@ -413,7 +411,7 @@ tool({
         { id: 'ofmt', label: '출력 형식', type: 'select', values: [['base64', 'Base64'], ['hex', 'Hex'], ['text', '텍스트']] },
       ],
       actions: [{ id: 'comp', label: '압축' }, { id: 'decomp', label: '해제' }],
-      note: '외부 사전·레거시 프레임·원시 블록은 지원하지 않습니다. 입력 최대 256 MiB, 해제 최대 128 MiB·압축률 200:1입니다.',
+      note: '일반 LZ4 프레임을 사용하세요. 외부 사전·레거시 프레임·원시 블록은 지원하지 않습니다. 입력은 256 MiB, 해제는 128 MiB·200:1까지입니다.',
     }, 'lz4', tasks);
     return () => {
       clearResult();
@@ -434,7 +432,7 @@ function loadZipWorkerClient() {
 
 tool({
   id: 'zip', cat: CAT, name: 'ZIP 생성/해제',
-  desc: '여러 파일을 ZIP으로 묶거나, ZIP 파일의 내용을 나열하고 추출합니다.',
+  desc: '여러 파일을 ZIP으로 묶거나 원하는 항목을 추출합니다.',
   keywords: 'zip archive unzip compress extract',
   render(root) {
     const createSection = h('section', { class: 'io archive-section' }, h('h3', null, 'ZIP 만들기'));
@@ -545,7 +543,7 @@ tool({
 /* ---------- TAR ---------- */
 tool({
   id: 'tar', cat: CAT, name: 'Tar 아카이브/해제',
-  desc: '여러 파일을 tar로 묶거나 tar/tar.gz의 내용을 나열합니다.',
+  desc: '파일을 tar로 묶거나 tar·tar.gz에서 추출합니다.',
   keywords: 'tar archive gzip tgz',
   render(root) {
     const tasks = new Set();

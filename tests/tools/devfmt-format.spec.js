@@ -1,6 +1,6 @@
 // 코드/문서 포맷터 정밀 테스트. 자체 구문 강조·Markdown 파서와 남은 포맷터 CDN 경로를 검증한다.
 import { DatabaseSync } from 'node:sqlite';
-import { test, expect, toolCases, openTool, ioSection, runIO, uploadFile } from '../helpers.js';
+import { test, expect, toolCases, openTool, ioSection, runIO, uploadFile, fillInputs, clickAction } from '../helpers.js';
 import { makePng } from '../fixtures.js';
 import {
   formatJavaScript, minifyJavaScript, formatCss, minifyCss, formatHtml, minifyHtml,
@@ -125,7 +125,6 @@ const cases = [
   },
   { name: 'code-format: XML 포맷', tool: 'code-format', options: { '언어': 'xml' }, inputs: '<root><a x="1">t</a><b/></root>', action: '포맷', output: '<root>\n  <a x="1">t</a>\n  <b/>\n</root>' },
   { name: 'code-format: XML 압축', tool: 'code-format', options: { '언어': 'xml' }, inputs: '<root>\n  <a>t</a>\n</root>', action: '압축', output: '<root><a>t</a></root>' },
-  { name: 'code-format: 잘못된 XML은 에러', tool: 'code-format', options: { '언어': 'xml' }, inputs: '<root><a></root>', action: '포맷', output: /^⚠ XML 파싱 오류: / },
   { name: 'code-format: YAML 포맷 (JSON 입력 허용)', tool: 'code-format', options: { '언어': 'yaml' }, inputs: '{"a": 1, "b": [1, 2]}', action: '포맷', output: 'a: 1\nb:\n  - 1\n  - 2\n' },
   { name: 'code-format: YAML 압축 (flow 스타일)', tool: 'code-format', options: { '언어': 'yaml' }, inputs: 'a: 1\nb:\n  - 1\n  - 2\n', action: '압축', output: '{a: 1, b: [1, 2]}' },
 
@@ -237,6 +236,26 @@ const cases = [
 ];
 
 toolCases('devfmt-format', cases);
+
+test.describe('XML 문법 오류', () => {
+  // Firefox also reports the DOMParser diagnostic to the console.
+  test.use({ allowConsoleErrors: [/XML Parsing Error: mismatched tag.*<\/a>/] });
+  toolCases('devfmt-format', [
+    { name: 'code-format: 잘못된 XML은 에러', tool: 'code-format', options: { '언어': 'xml' }, inputs: '<root><a></root>', action: '포맷', output: /^⚠ XML 파싱 오류: / },
+  ]);
+});
+
+test('html-strip: 샌드박스 미리보기와 텍스트 추출 전환', async ({ page }) => {
+  await openTool(page, 'html-strip');
+  const io = ioSection(page);
+  await fillInputs(io, '<main><b>W</b> &amp; 한글</main>');
+  await clickAction(io, '렌더링');
+  await expect(io.locator('iframe')).toHaveAttribute('sandbox', '');
+  await expect(io.frameLocator('iframe').locator('main')).toHaveText('W & 한글');
+  await clickAction(io, '태그 제거');
+  await expect(io.locator('iframe')).toHaveCount(0);
+  await expect(io.locator('.out-html')).toHaveText('W & 한글');
+});
 
 test('syntax-highlight: 22개 언어 토큰화가 원문을 보존한다', async ({ page }) => {
   await page.goto('/');

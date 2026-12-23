@@ -13,8 +13,8 @@ function splitWords(text) {
 
 tool({
   id: 'case-convert', cat: CAT, name: '대소문자 변환',
-  desc: 'camelCase, snake_case, kebab-case, PascalCase 등으로 변환합니다.',
-  keywords: 'camel snake kebab pascal case',
+  desc: '텍스트를 camelCase, snake_case 등으로 바꿉니다.',
+  keywords: 'camel snake kebab pascal case kebab-case PascalCase',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: '입력', rows: 3, value: 'hello world example' }],
@@ -49,8 +49,8 @@ const LEET = { a: '4', e: '3', i: '1', o: '0', s: '5', t: '7', b: '8', g: '9', l
 
 tool({
   id: 'obfuscator', cat: CAT, name: '문자열 난독화',
-  desc: '텍스트를 눈으로는 비슷하지만 다른 문자로 바꾸거나(호모글리프), 제로폭 문자 삽입, 전각, 리트 표기 등으로 난독화합니다.',
-  keywords: 'obfuscate homoglyph zero width leet',
+  desc: '비슷한 문자나 제로폭 문자를 사용해 텍스트 표기를 바꿉니다.',
+  keywords: 'obfuscate homoglyph zero width leet 호모글리프 전각 리트',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: '입력', rows: 4, value: 'password example' }],
@@ -77,7 +77,7 @@ tool({
 
 tool({
   id: 'slugify', cat: CAT, name: 'Slugify (URL 슬러그)',
-  desc: '제목을 URL에 쓸 수 있는 슬러그로 변환합니다.',
+  desc: '제목을 URL에 넣기 좋은 짧은 문자열로 바꿉니다.',
   keywords: 'slug url seo',
   render(root) {
     makeIO(root, {
@@ -103,7 +103,7 @@ tool({
 
 tool({
   id: 'text-stats', cat: CAT, name: '텍스트 통계',
-  desc: '글자 수, 단어 수, 줄 수, 바이트 수 등 텍스트 통계를 표시합니다.',
+  desc: '글자·단어·줄 수와 UTF-8 바이트 수를 셉니다.',
   keywords: 'count characters words lines statistics',
   render(root) {
     makeIO(root, {
@@ -208,7 +208,7 @@ const codePointLabel = (cp) => 'U+' + cp.toString(16).toUpperCase().padStart(4, 
 
 tool({
   id: 'unicode-inspect', cat: CAT, name: '유니코드 문자 분석기',
-  desc: '문자마다 코드포인트, UTF-8/UTF-16 바이트, 종류를 표로 보여줍니다.',
+  desc: '문자별 코드 포인트와 UTF-8·UTF-16 값을 확인합니다.',
   keywords: 'unicode codepoint inspect utf8 utf16 character 문자 코드포인트 분석 grapheme',
   render(root) {
     makeIO(root, {
@@ -248,7 +248,7 @@ tool({
           box.append(h('p', { class: 'note' }, `${chars.length - shown.length}자를 더 표시하려면 최대 표시 문자 수를 늘리세요.`));
         return box;
       },
-      note: '눈에 보이지 않는 문자는 문자 칸에 · 로 표시합니다.',
+      note: '보이지 않는 문자는 ·로 표시합니다.',
     });
   },
 });
@@ -293,8 +293,8 @@ function cleanText(text, { homoglyph, fullwidth }) {
 
 tool({
   id: 'invisible-chars', cat: CAT, name: '숨은 문자 탐지 / 정리',
-  desc: '제로폭 문자, BOM, 양방향 서식, 특수 공백, 혼동되는 위장 문자를 찾아내고 제거합니다.',
-  keywords: 'zero width zwsp bom nbsp invisible hidden homoglyph bidi trojan source 제로폭 숨은문자 공백 위장',
+  desc: '숨은 문자와 혼동하기 쉬운 문자를 찾아 정리합니다.',
+  keywords: 'zero width zwsp bom nbsp invisible hidden homoglyph bidi trojan source 제로폭 숨은문자 공백 위장 양방향 특수',
   render(root) {
     root.append(h('h3', null, '검사'));
     makeIO(root, {
@@ -316,7 +316,7 @@ tool({
             h('td', null, item.reason)))));
         return box;
       },
-      note: '위치는 JavaScript 문자열 인덱스(UTF-16) 기준입니다.',
+      note: '문자 위치는 UTF-16 인덱스 기준입니다.',
     });
 
     root.append(h('h3', { style: { marginTop: '26px' } }, '정리'));
@@ -401,8 +401,8 @@ async function loadAllEmojis(signal) {
 
 tool({
   id: 'emoji-picker', cat: CAT, name: '이모지 피커',
-  desc: '유니코드 전체 이모지(약 1,900개)를 한국어/영어로 검색하고 클릭해서 복사합니다.',
-  keywords: 'emoji picker copy unicode',
+  desc: '한국어나 영어로 이모지를 검색하고 눌러서 복사합니다.',
+  keywords: 'emoji picker copy unicode 유니코드',
   render(root) {
     const CHUNK = 200; // 한 번에 그리는 개수 — 나머지는 스크롤 시 추가 로드
     const searchBox = h('input', { type: 'text', placeholder: '검색 (예: 하트, fire, 웃음)', style: { flex: '1', minWidth: '0' } });
@@ -528,7 +528,7 @@ function loadFigletFont(name) {
 
 tool({
   id: 'ascii-art', cat: CAT, name: 'ASCII 텍스트 배너 생성기',
-  desc: '영문과 숫자를 큰 ASCII 문자 배너로 변환합니다. (FIGlet)',
+  desc: '영문과 숫자를 큰 ASCII 배너로 만듭니다.',
   keywords: 'ascii art figlet banner 텍스트 배너 아스키 아트',
   render(root) {
     makeIO(root, {
@@ -661,14 +661,14 @@ function romanize(text) {
 
 tool({
   id: 'hangul-tools', cat: CAT, name: '한글 도구 (한/영 변환·초성·로마자)',
-  desc: '한/영 키를 잘못 놓고 친 텍스트 변환(dkssud→안녕), 초성 추출, 로마자 표기, 자모 분해를 제공합니다.',
-  keywords: 'hangul korean 한영 오타 변환 초성 로마자 romanize jamo dkssud',
+  desc: '한영 타자 오류를 고치거나 초성·자모·로마자를 추출합니다.',
+  keywords: 'hangul korean 한영 오타 변환 초성 로마자 romanize jamo dkssud 한/영',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: '입력', rows: 5, value: 'dkssudgktpdy! dhsmfeh gksdudzlfmf RkaQkrgoTspdy' }],
       options: [{ id: 'mode', label: '변환', type: 'select', values: [['en2ko', '영타 → 한글'], ['ko2en', '한글 → 영타'], ['cho', '초성 추출'], ['rom', '로마자 표기'], ['jamo', '자모 분해']] }],
       runOnLoad: true,
-      note: '로마자 표기는 국어의 로마자 표기법 기준의 단순 변환으로, 자음동화·구개음화 등 일부 음운 변동은 반영되지 않습니다.',
+      note: '로마자 표기는 자음동화·구개음화 등 일부 발음 변화를 반영하지 않습니다.',
       process(text, o) {
         switch (o.mode) {
           case 'en2ko': return en2ko(text);
@@ -716,7 +716,7 @@ function koSentence() {
 
 tool({
   id: 'lorem-ipsum', cat: CAT, name: 'Lorem Ipsum / 한글 더미 텍스트',
-  desc: '레이아웃 확인용 채움 텍스트를 영문(Lorem Ipsum) 또는 한글로 생성합니다.',
+  desc: '영문이나 한글로 채움용 텍스트를 만듭니다.',
   keywords: 'lorem ipsum dummy filler placeholder text 더미 채움',
   render(root) {
     const io = makeIO(root, {
@@ -754,8 +754,8 @@ const DUMMY_DOMAIN = ['example.com', 'example.org', 'test.co.kr', 'sample.io'];
 
 tool({
   id: 'dummy-data', cat: CAT, name: '더미 데이터 생성기 (mock)',
-  desc: '테스트용 가짜 인물 데이터(이름/이메일/전화번호 등)를 JSON, CSV, SQL로 생성합니다.',
-  keywords: 'dummy mock fake data json csv sql seed 테스트 데이터',
+  desc: '가상 인물 정보를 JSON·CSV·SQL로 만듭니다.',
+  keywords: 'dummy mock fake data json csv sql seed 테스트 데이터 이름 이메일 전화번호',
   render(root) {
     const io = makeIO(root, {
       inputs: null,

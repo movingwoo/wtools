@@ -56,7 +56,7 @@ function jsonDiff(a, b, path, out) {
 
 tool({
   id: 'json-diff', cat: CAT, name: 'JSON Diff (구조 비교)',
-  desc: '두 JSON의 구조적 차이(추가/삭제/변경된 경로)를 비교합니다.',
+  desc: '두 JSON에서 추가·삭제·변경된 경로를 찾습니다.',
   keywords: 'json compare diff',
   render(root) {
     makeIO(root, {
@@ -82,8 +82,8 @@ tool({
 
 tool({
   id: 'text-diff', cat: CAT, name: '텍스트 Diff (라인 비교)',
-  desc: '두 텍스트의 차이를 비교하고 통합 diff 파일로 내려받습니다.',
-  keywords: 'diff compare text patch unified whitespace difference 비교 공백',
+  desc: '두 텍스트를 비교하고 차이를 diff 파일로 저장합니다.',
+  keywords: 'diff compare text patch unified whitespace difference 비교 공백 통합 라인',
   render(root) {
     makeIO(root, {
       inputs: [
@@ -120,7 +120,7 @@ tool({
             h('summary', { style: { cursor: 'pointer', fontWeight: '600' } }, '통합 diff 보기'),
             h('pre', { class: 'unified-diff', style: { whiteSpace: 'pre-wrap', wordBreak: 'break-all' } }, patch)));
       },
-      note: '‘공백 차이 무시’는 라인·통합 diff에서 줄 앞뒤 공백, 문자 비교에서 모든 공백을 무시합니다. 단어 비교는 공백 간격을 구분하지 않습니다.',
+      note: '공백을 무시하면 줄·통합 diff는 줄 양끝, 문자 비교는 모든 공백을 제외합니다. 단어 비교는 공백 간격을 무시합니다.',
     });
   },
 });
@@ -171,8 +171,8 @@ const REGEX_CHEATS = [
 
 tool({
   id: 'regex-tester', cat: CAT, name: '정규식 테스터 + 치트시트',
-  desc: '정규식을 실시간으로 테스트하고 검색 가능한 JavaScript 정규식 치트시트를 제공합니다.',
-  keywords: 'regex regexp pattern match replace cheat sheet reference 문법 치트시트 정규표현식',
+  desc: '정규식과 일치하는 부분을 찾고 치환 결과를 확인합니다.',
+  keywords: 'regex regexp pattern match replace cheat sheet reference 문법 치트시트 정규표현식 javascript 실시간',
   render(root) {
     const io = makeIO(root, {
       inputs: [{ id: 'text', label: '테스트 문자열', rows: 6, value: '연락처: kim@example.com, lee@test.co.kr\n전화: 010-1234-5678' }],
@@ -184,13 +184,13 @@ tool({
       outputHTML: true, runOnLoad: true,
       process(text, o) {
         if (!o.pattern) return '';
-        const re = new RegExp(o.pattern, o.flags);
+        let re;
+        try { re = new RegExp(o.pattern, o.flags); }
+        catch { throw new Error('정규식 패턴과 플래그를 확인하세요.'); }
         const matches = [];
         if (re.global) {
-          let m;
-          while ((m = re.exec(text)) !== null) {
+          for (const m of text.matchAll(re)) {
             matches.push(m);
-            if (m.index === re.lastIndex) re.lastIndex++;
             if (matches.length > 1000) break;
           }
         } else {

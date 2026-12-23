@@ -123,8 +123,8 @@ function jsonTree(value, key) {
 
 tool({
   id: 'json-format', cat: CAT, name: 'JSON 포맷/압축/트리 뷰어',
-  desc: 'JSON을 정렬(pretty print), 압축(minify)하거나 접을 수 있는 트리로 표시합니다.',
-  keywords: 'json pretty prettify beautify minify tree viewer formatter',
+  desc: 'JSON을 들여쓰거나 압축하고 트리로 탐색합니다.',
+  keywords: 'json pretty prettify beautify minify tree viewer formatter 정렬 print',
   transfer: {
     inputs: [{ id: 'input', label: 'JSON', accepts: ['json'] }],
     outputs: [{ id: 'json', label: 'JSON 결과', type: 'json', targets: ['data-convert', 'json-schema'] }],
@@ -186,8 +186,8 @@ function fmtXml(text, indent = '  ') {
 
 tool({
   id: 'code-format', cat: CAT, name: 'XML/CSS/JS/HTML/SQL/YAML 포맷터',
-  desc: '각종 코드를 정렬(beautify)하거나 압축(minify)합니다.',
-  keywords: 'beautify minify format pretty',
+  desc: '언어와 들여쓰기를 골라 코드를 정리하거나 압축합니다.',
+  keywords: 'beautify minify format pretty 정렬',
   render(root) {
     const io = makeIO(root, {
       inputs: [{ id: 'input', label: '코드', rows: 12, placeholder: 'SELECT id,name FROM users WHERE age>20 ORDER BY name' }],
@@ -248,7 +248,7 @@ tool({
           case 'yaml': return runYamlFormatter(text, action, size, signal);
         }
       },
-      note: 'MySQL 옵션은 실제 연결의 SQL 모드와 맞추세요. SQL 문법 오류를 모두 검사하지는 않습니다. 입력은 최대 4,194,304자입니다.',
+      note: 'MySQL 모드는 실제 연결 설정에 맞추세요. SQL 문법 검사는 일부만 지원합니다. 입력은 최대 4,194,304자입니다.',
     });
     const sqlOnly = ['sqlDialect', 'mysqlBackslashEscapes', 'mysqlAnsiQuotes'];
     const updateSqlOptions = () => {
@@ -299,8 +299,8 @@ async function renderSyntaxCode(tokens, signal) {
 
 tool({
   id: 'syntax-highlight', cat: CAT, name: '구문 강조 (Syntax Highlighter)',
-  desc: '22개 언어의 코드를 자체 토크나이저와 밝은/어두운 테마로 강조합니다.',
-  keywords: 'highlight code color',
+  desc: '22개 언어의 코드를 밝은 테마나 어두운 테마로 강조합니다.',
+  keywords: 'highlight code color 토크나이저',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: '코드', rows: 10, placeholder: 'function hello() {\n  console.log("world");\n}' }],
@@ -321,7 +321,7 @@ tool({
         return h('div', null, pre,
           h('div', { class: 'note syntax-highlight-note' }, '감지된 언어: ' + detected));
       },
-      note: '자동 감지가 어려우면 언어를 직접 선택하세요. 입력은 최대 1,000,000자입니다.',
+      note: '자동 감지가 틀리면 언어를 선택하세요. 입력은 최대 100만 자입니다.',
     });
   },
 });
@@ -366,8 +366,8 @@ function renderMarkdownInWorker(text, signal) {
 
 tool({
   id: 'markdown-html', cat: CAT, name: 'Markdown → HTML 변환기',
-  desc: 'CommonMark·GFM의 주요 Markdown 문법을 자체 파서로 HTML 코드로 변환하고 렌더링 미리보기를 제공합니다.',
-  keywords: 'markdown md html preview',
+  desc: 'Markdown을 HTML로 바꾸고 결과를 미리 봅니다.',
+  keywords: 'markdown md html preview CommonMark GFM 미리보기',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: 'Markdown', rows: 10, value: '# 제목\n\n- 목록 1\n- 목록 2\n\n**굵게** *기울임* `코드`\n\n[링크](https://example.com)' }],
@@ -407,7 +407,7 @@ tool({
         }
         return h('pre', { style: { margin: 0, whiteSpace: 'pre-wrap' } }, html);
       },
-      note: '변환 결과에서 위험한 HTML은 제거되지 않습니다. 신뢰할 수 없는 Markdown의 결과를 웹 페이지에 직접 삽입하지 마세요. 입력은 최대 4,194,304자입니다.',
+      note: '결과에 위험한 HTML이 남을 수 있습니다. 신뢰할 수 없는 결과를 웹 페이지에 직접 삽입하지 마세요. 입력은 최대 4,194,304자입니다.',
     });
   },
 });
@@ -465,7 +465,7 @@ function markdownHeadings(text) {
 
 tool({
   id: 'markdown-toc', cat: CAT, name: 'Markdown 목차 생성기',
-  desc: 'Markdown 헤딩을 분석해 GitHub 스타일 앵커가 적용된 목차를 생성합니다.',
+  desc: 'Markdown 제목을 모아 GitHub 링크가 있는 목차를 만듭니다.',
   keywords: 'markdown md toc table of contents heading anchor slug 목차 헤딩 앵커 번호',
   render(root) {
     makeIO(root, {
@@ -498,15 +498,15 @@ tool({
         });
         return result.join('\n');
       },
-      note: '코드 블록 안의 # 문자는 제외하며, 같은 제목은 두 번째부터 앵커에 -1, -2가 붙습니다. 앵커는 GitHub 방식에 맞춰 소문자와 하이픈으로 생성합니다.',
+      note: '코드 블록은 건너뜁니다. 중복 제목의 링크에는 두 번째부터 -1, -2가 붙습니다.',
     });
   },
 });
 
 tool({
   id: 'html-strip', cat: CAT, name: 'HTML 렌더링 / 태그 제거',
-  desc: 'HTML을 안전한 샌드박스에서 렌더링해 보거나, 태그를 제거해 순수 텍스트만 추출합니다.',
-  keywords: 'html strip tags render sandbox',
+  desc: 'HTML을 미리 보거나 태그를 뺀 텍스트를 추출합니다.',
+  keywords: 'html strip tags render sandbox 샌드박스',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: 'HTML', rows: 8, value: '<h1>제목</h1>\n<p>본문 <b>강조</b> 텍스트</p>' }],
@@ -590,8 +590,8 @@ function hexDump(bytes, limit) {
 
 tool({
   id: 'hex-viewer', cat: CAT, name: 'Hex 뷰어 (파일 덤프)',
-  desc: '파일이나 텍스트를 16진수 덤프(xxd 형식)로 보고, 매직 넘버로 파일 형식을 판별합니다.',
-  keywords: 'hex dump viewer binary magic number file type xxd signature',
+  desc: '파일이나 텍스트를 16진수로 보고 파일 형식을 추정합니다.',
+  keywords: 'hex dump viewer binary magic number file type xxd signature 매직 넘버',
   render(root) {
     const LIMIT = 65536;
     const info = h('div', { style: { marginTop: '10px' } });

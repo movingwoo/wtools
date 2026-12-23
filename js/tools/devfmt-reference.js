@@ -191,7 +191,7 @@ function formatCronRun(timestamp, timeZone) {
 
 tool({
   id: 'crontab', cat: CAT, name: 'Crontab 표현식 생성/설명',
-  desc: 'cron 표현식을 설명하고 선택한 시간대의 다음 실행 시각 5회를 계산합니다.',
+  desc: '시간대를 선택해 cron 일정과 다음 실행 시각 5회를 확인합니다.',
   keywords: 'cron crontab schedule expression job scheduler timezone next run DST',
   render(root) {
     const systemTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -222,7 +222,7 @@ tool({
             h('h4', null, `다음 실행 시각 5회 (${timeZone})`),
             kvTable(nextRuns.map((timestamp, index) => [`${index + 1}회`, formatCronRun(timestamp, timeZone)]))));
       },
-      note: '5필드 cron만 지원합니다. 초·연도 필드와 ?, L, W, # 확장은 지원하지 않습니다.',
+      note: '분·시·일·월·요일 순서로 입력하세요. 초·연도와 ?, L, W, #은 지원하지 않습니다.',
     });
     root.append(
       h('div', { class: 'btn-row' },
@@ -236,8 +236,8 @@ tool({
 
 tool({
   id: 'chmod', cat: CAT, name: 'chmod 계산기',
-  desc: '권한 체크박스, 8진수, 심볼릭(rwxr-xr--) 표기를 상호 변환합니다.',
-  keywords: 'chmod permission unix 755',
+  desc: '체크박스, 8진수, rwx 표기로 파일 권한을 확인합니다.',
+  keywords: 'chmod permission unix 755 심볼릭',
   render(root) {
     const who = ['소유자(u)', '그룹(g)', '기타(o)'];
     const perms = ['읽기(r)', '쓰기(w)', '실행(x)'];
@@ -295,7 +295,7 @@ tool({
 
 tool({
   id: 'git-cheatsheet', cat: CAT, name: 'Git 치트시트',
-  desc: '자주 쓰는 Git 명령어 모음입니다.',
+  desc: '작업별로 자주 쓰는 Git 명령을 찾아봅니다.',
   keywords: 'git cheat sheet command',
   render(root) {
     const sections = {

@@ -55,8 +55,10 @@ const cases = [
   },
   {
     name: 'regex-tester: 잘못된 정규식은 에러', tool: 'regex-tester',
-    options: { '패턴': '(' }, inputs: 'abc', htmlError: /Invalid regular expression/,
+    options: { '패턴': '(' }, inputs: 'abc', htmlError: '정규식 패턴과 플래그를 확인하세요.',
   },
+  { name: 'regex-tester: 유니코드 모드의 빈 매치는 코드 포인트 단위로 전진', tool: 'regex-tester',
+    options: { '패턴': '(?=.)', '플래그': 'gu' }, inputs: '😀가', htmlContains: ['매치 2개'] },
 ];
 
 toolCases('devfmt-diff', cases);

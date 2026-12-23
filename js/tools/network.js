@@ -41,8 +41,8 @@ function intToIp(n) {
 
 tool({
   id: 'subnet', cat: CAT, name: 'IPv4 서브넷 계산기',
-  desc: 'CIDR 표기로 네트워크 주소, 브로드캐스트, 사용 가능 호스트 범위 등을 계산합니다.',
-  keywords: 'subnet cidr netmask network broadcast',
+  desc: 'IPv4와 CIDR로 네트워크 주소와 호스트 범위를 계산합니다.',
+  keywords: 'subnet cidr netmask network broadcast 브로드캐스트',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: 'IP/CIDR', rows: 1, value: '192.168.1.130/26' }],
@@ -82,8 +82,8 @@ tool({
 
 tool({
   id: 'ipv4-convert', cat: CAT, name: 'IPv4 주소 변환기',
-  desc: 'IPv4를 10진수, 2진수, 16진수 등으로 변환합니다.',
-  keywords: 'ipv4 decimal binary hex integer',
+  desc: 'IPv4 주소와 2·10·16진수 표기를 서로 바꿉니다.',
+  keywords: 'ipv4 decimal binary hex integer 2진수 10진수 16진수',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: 'IPv4 또는 정수', rows: 1, value: '192.168.0.1' }],
@@ -109,7 +109,7 @@ tool({
 
 tool({
   id: 'ip-range', cat: CAT, name: 'IP 대역 ↔ CIDR 변환',
-  desc: '시작-끝 IP 범위를 최소 CIDR 블록들로 변환하거나, CIDR을 주소 목록으로 전개합니다.',
+  desc: 'IPv4 범위를 CIDR로 묶거나 개별 주소로 펼칩니다.',
   keywords: 'ip range cidr expand list',
   render(root) {
     makeIO(root, {
@@ -228,8 +228,8 @@ const ip6Arpa = (value) => expandIpv6(value).replace(/:/g, '').split('').reverse
 
 tool({
   id: 'subnet6', cat: CAT, name: 'IPv6 서브넷 계산기',
-  desc: 'IPv6 CIDR의 네트워크 주소, 주소 범위, 개수, 주소 종류, 역방향 DNS를 계산합니다.',
-  keywords: 'ipv6 subnet cidr prefix network range ip6.arpa reverse dns 서브넷',
+  desc: 'IPv6와 CIDR로 주소 범위와 개수를 계산합니다.',
+  keywords: 'ipv6 subnet cidr prefix network range ip6.arpa reverse dns 서브넷 네트워크 역방향',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: 'IPv6/CIDR', rows: 1, value: '2001:db8:abcd:12::1/64' }],
@@ -261,15 +261,15 @@ tool({
           ['역방향 DNS', ip6Arpa(value)],
         ]);
       },
-      note: 'IPv6에는 브로드캐스트가 없어 첫 주소와 마지막 주소가 모두 호스트에 쓰일 수 있습니다.',
+      note: 'IPv6는 브로드캐스트가 없어 첫 주소와 마지막 주소도 쓸 수 있습니다.',
     });
   },
 });
 
 tool({
   id: 'ipv6-ula', cat: CAT, name: 'IPv6 ULA 생성기',
-  desc: 'RFC 4193에 따라 고유 로컬 IPv6 주소(ULA) 프리픽스를 생성합니다.',
-  keywords: 'ipv6 ula unique local rfc4193',
+  desc: '서브넷 ID로 IPv6 고유 로컬 주소를 만듭니다.',
+  keywords: 'ipv6 ula unique local rfc4193 프리픽스',
   render(root) {
     const io = makeIO(root, {
       inputs: null,
@@ -277,17 +277,19 @@ tool({
       actions: [{ id: 'gen', label: '새로 생성' }],
       outputHTML: true,
       process(_, o) {
+        const subnet = (o.subnet.trim() || '0').replace(/^0x/i, '');
+        if (!/^[0-9a-f]{1,4}$/i.test(subnet)) throw new Error('서브넷 ID는 16진수 1~4자리로 입력하세요.');
         const rnd = crypto.getRandomValues(new Uint8Array(5));
         const globalId = [...rnd].map((b) => b.toString(16).padStart(2, '0')).join('');
         const g = globalId;
         const prefix = `fd${g.slice(0, 2)}:${g.slice(2, 6)}:${g.slice(6, 10)}`;
-        const subnet = (o.subnet || '0').replace(/[^0-9a-f]/gi, '').padStart(4, '0').slice(0, 4);
+        const padded = subnet.padStart(4, '0');
         return kvTable([
           ['Global ID (40bit)', globalId],
           ['/48 프리픽스', `${prefix}::/48`],
-          ['서브넷 ID', subnet],
-          ['/64 프리픽스', `${prefix}:${subnet}::/64`],
-          ['예시 주소', `${prefix}:${subnet}::1`],
+          ['서브넷 ID', padded],
+          ['/64 프리픽스', `${prefix}:${padded}::/64`],
+          ['예시 주소', `${prefix}:${padded}::1`],
         ]);
       },
     });
@@ -297,8 +299,8 @@ tool({
 
 tool({
   id: 'mac-format', cat: CAT, name: 'MAC 주소 포맷/생성',
-  desc: 'MAC 주소의 구분자 형식을 변환하거나 랜덤 MAC을 생성합니다.',
-  keywords: 'mac address format vendor oui random',
+  desc: 'MAC 주소의 구분자를 바꾸거나 새 주소를 만듭니다.',
+  keywords: 'mac address format vendor oui random 랜덤',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: 'MAC 주소', rows: 1, value: '00:1A:2B:3C:4D:5E' }],
@@ -342,8 +344,8 @@ tool({
 
 tool({
   id: 'user-agent', cat: CAT, name: 'User-Agent 파서',
-  desc: 'User-Agent 문자열에서 브라우저, OS, 디바이스 정보를 추출합니다.',
-  keywords: 'user agent parse browser os device',
+  desc: 'User-Agent에서 브라우저, 운영체제, 기기 정보를 읽습니다.',
+  keywords: 'user agent parse browser os device 디바이스',
   render(root) {
     const support = h('div', { class: 'note', role: 'status' }, 'User-Agent 지원 범위를 불러오는 중입니다.');
     root.append(support);
@@ -375,12 +377,12 @@ tool({
 
 tool({
   id: 'dns-lookup', cat: CAT, name: 'DNS over HTTPS 조회',
-  desc: 'Cloudflare DoH를 통해 도메인의 DNS 레코드를 조회합니다.',
+  desc: '입력한 도메인을 Cloudflare에 보내 DNS 레코드를 조회합니다.',
   keywords: 'dns doh lookup resolve resolver dig nslookup a aaaa mx txt cname',
   externalRequest: {
     service: 'Cloudflare DNS over HTTPS',
-    sends: '입력한 도메인과 선택한 레코드 타입',
-    privacy: 'Cloudflare는 요청 처리 과정에서 접속 IP 등 일반적인 통신 정보를 확인할 수 있습니다. 비공개 내부 도메인이나 민감한 호스트 이름은 입력하지 마세요.',
+    sends: '입력한 도메인과 선택한 레코드 타입을',
+    privacy: 'Cloudflare에서 접속 IP를 확인할 수 있습니다. 내부 도메인이나 민감한 호스트 이름은 입력하지 마세요.',
     cors: true,
   },
   render(root) {
@@ -466,7 +468,7 @@ function isIpv6(text) {
 
 tool({
   id: 'extract', cat: CAT, name: '이메일/URL/IP 추출',
-  desc: '텍스트에서 이메일, URL, 도메인, IP 주소를 추출합니다.',
+  desc: '텍스트에서 이메일, URL, 도메인, IP 주소를 찾습니다.',
   keywords: 'extract email url domain ip regex',
   render(root) {
     makeIO(root, {
@@ -515,8 +517,8 @@ const CSP_DIRECTIVES = [
 
 tool({
   id: 'csp-header', cat: CAT, name: 'CSP 헤더 생성기',
-  desc: '체크박스로 Content-Security-Policy를 구성하고 위험하거나 빠진 지시어를 확인합니다.',
-  keywords: 'csp content security policy header 보안 헤더 unsafe-inline unsafe-eval',
+  desc: 'CSP 헤더를 만들고 누락되거나 주의할 설정을 확인합니다.',
+  keywords: 'csp content security policy header 보안 헤더 unsafe-inline unsafe-eval Content-Security-Policy',
   render(root) {
     const rows = new Map();
     const policyOut = h('textarea', { class: 'mono out', rows: 7, readonly: true, spellcheck: 'false', 'aria-label': '생성된 CSP 헤더' });
@@ -631,7 +633,7 @@ tool({
 /* ---------- 참조표 ---------- */
 tool({
   id: 'http-status', cat: CAT, name: 'HTTP 상태 코드 참조',
-  desc: '자주 쓰는 HTTP 상태 코드와 IANA 명칭을 검색합니다.',
+  desc: '번호나 이름으로 HTTP 상태 코드를 찾습니다.',
   keywords: 'http status code reference 404 500',
   render(root) {
     const box = h('div');
@@ -668,7 +670,7 @@ tool({
 
 tool({
   id: 'mime-types', cat: CAT, name: 'MIME 타입 참조',
-  desc: '자주 쓰는 MIME 타입과 파일 확장자를 상호 검색합니다.',
+  desc: '확장자나 MIME 타입으로 관련 형식을 찾습니다.',
   keywords: 'mime type content-type extension',
   render(root) {
     const box = h('div');
@@ -701,7 +703,7 @@ tool({
 
 tool({
   id: 'keycode', cat: CAT, name: '키코드 뷰어',
-  desc: '키보드 키를 누르면 key, code, keyCode 값을 표시합니다.',
+  desc: '키를 눌러 key, code, keyCode 값을 확인합니다.',
   keywords: 'keycode keyboard event key which',
   render(root) {
     const display = h('div', { class: 'big-time', style: { fontSize: '28px' } }, '아무 키나 누르세요');
@@ -727,7 +729,7 @@ tool({
 
 tool({
   id: 'device-info', cat: CAT, name: '기기 정보 뷰어',
-  desc: '현재 브라우저·화면·시스템 정보를 표시합니다.',
+  desc: '현재 브라우저와 화면, 시스템 정보를 확인합니다.',
   keywords: 'device screen browser info viewport',
   render(root) {
     const rows = [

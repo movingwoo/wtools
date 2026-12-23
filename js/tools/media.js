@@ -104,10 +104,38 @@ async function safeCreateImageBitmap(source, options) {
     const dimensions = await imageDimensions(source);
     assertImageDimensions(source.name || '이미지', dimensions.width, dimensions.height);
   }
-  const bitmap = await createImageBitmap(source, options);
+  let bitmap;
+  try { bitmap = await createImageBitmap(source, options); }
+  catch { throw new Error('이미지를 읽을 수 없습니다. 파일 형식과 손상 여부를 확인하세요.'); }
   try { assertImageDimensions(source.name || '이미지', bitmap.width, bitmap.height); }
   catch (error) { bitmap.close?.(); throw error; }
   return bitmap;
+}
+
+function bindImagePreview(file, out, controls, render) {
+  let current = null, sequence = 0;
+  const clear = () => {
+    sequence++;
+    current?.close();
+    current = null;
+  };
+  const update = () => { if (current) render(current); };
+  file.addEventListener('change', async () => {
+    clear();
+    out.replaceChildren();
+    if (!file.files[0]) return;
+    const request = sequence;
+    try {
+      const bitmap = await safeCreateImageBitmap(file.files[0]);
+      if (request !== sequence) { bitmap.close(); return; }
+      current = bitmap;
+      update();
+    } catch (error) {
+      if (request === sequence) out.replaceChildren(h('span', { class: 'error', role: 'alert' }, error.message));
+    }
+  });
+  for (const control of controls) control.addEventListener('input', update);
+  return clear;
 }
 
 async function makeQR(text, ecl, size) {
@@ -131,7 +159,7 @@ async function makeQR(text, ecl, size) {
 
 tool({
   id: 'qr-generate', cat: CAT, name: 'QR 코드 생성기',
-  desc: '텍스트나 URL을 QR 코드로 생성하고 PNG로 저장합니다.',
+  desc: '텍스트나 URL을 QR 코드로 만들고 PNG로 저장합니다.',
   keywords: 'qr code generate url png',
   render(root) {
     makeIO(root, {
@@ -153,7 +181,7 @@ tool({
 
 tool({
   id: 'wifi-qr', cat: CAT, name: 'WiFi QR 코드 생성기',
-  desc: 'WiFi 접속 정보를 QR 코드로 만들어 스캔으로 연결할 수 있게 합니다.',
+  desc: 'Wi-Fi 접속 정보를 스캔용 QR 코드로 만듭니다.',
   keywords: 'wifi qr wireless password ssid',
   render(root) {
     makeIO(root, {
@@ -179,7 +207,7 @@ tool({
 
 tool({
   id: 'base64-image', cat: CAT, name: 'Base64 ↔ 이미지',
-  desc: '이미지를 Base64 데이터 URI로 변환하거나, Data URI를 이미지로 미리보고 저장합니다.',
+  desc: '이미지와 Base64 데이터 URI를 서로 바꿉니다.',
   keywords: 'base64 image data uri encode decode',
   transfer: {
     inputs: [{ id: 'input', label: 'Base64 또는 Data URI', accepts: ['base64', 'data-uri'] }],
@@ -394,8 +422,8 @@ async function canvasBlob(canvas, type, quality) {
 
 tool({
   id: 'image-convert', cat: CAT, name: '이미지 포맷 변환기',
-  desc: '이미지를 회전·반전·자르기·크기 조절한 뒤 다시 인코딩하고 여러 결과를 ZIP으로 내려받습니다.',
-  keywords: 'image convert png jpeg webp gif bmp svg resize crop rotate flip compress quality metadata exif orientation 회전 반전 자르기',
+  desc: '이미지를 자르고 회전하거나 크기와 형식을 바꿉니다.',
+  keywords: 'image convert png jpeg webp gif bmp svg resize crop rotate flip compress quality metadata exif orientation 회전 반전 자르기 ZIP',
   render(root) {
     const out = h('div');
     const convertStatus = h('div', {
@@ -703,8 +731,8 @@ tool({
           h('span', { class: 'opt-item' }, formLabel(noUpscale, '확대하지 않기'), noUpscale)),
         h('h4', { style: { marginBottom: '8px' } }, '공통 편집 설정'), commonEdit.node,
         h('div', { class: 'note image-convert-note' },
-          h('p', { style: { margin: '0 0 6px' } }, 'EXIF 방향은 자동으로 적용되며, 자르기는 회전·반전 전에 수행됩니다. 파일별 설정을 켜면 회전·반전·자르기 설정을 개별 값으로 대체합니다. 포맷·품질·크기는 모든 파일에 공통으로 적용됩니다.'),
-          h('p', { style: { margin: 0 } }, '원본 포맷 유지도 다시 인코딩하며 EXIF·GPS 정보가 제거됩니다. 화질 변경 없이 메타데이터만 지우려면 ‘EXIF 뷰어 / 메타데이터 제거’를 사용하세요. 애니메이션은 정지 이미지로, SVG는 PNG를 포함한 파일로 저장됩니다.')),
+          h('p', { style: { margin: '0 0 6px' } }, 'EXIF 방향은 자동으로 적용됩니다. 자른 뒤 회전·반전하며 이 세 항목만 파일별로 바꿀 수 있습니다.'),
+          h('p', { style: { margin: 0 } }, '원본 포맷도 다시 인코딩하며 EXIF·GPS 정보가 제거됩니다. 화질을 유지하려면 ‘EXIF 뷰어 / 메타데이터 제거’를 사용하세요. 애니메이션은 정지 이미지로, SVG는 PNG를 포함한 파일로 저장됩니다.')),
         fileEdits,
         h('div', { class: 'btn-row' }, cancelButton), convertStatus, out));
     return () => {
@@ -720,8 +748,8 @@ tool({
 
 tool({
   id: 'bg-remove', cat: CAT, name: '배경 투명화',
-  desc: '단색 배경(로고, 도장, 스캔 이미지 등)을 투명하게 만들어 PNG로 저장합니다.',
-  keywords: 'background transparent remove alpha chroma key png',
+  desc: '단색 배경을 투명하게 바꾸고 PNG로 저장합니다.',
+  keywords: 'background transparent remove alpha chroma key png 로고 도장 스캔',
   render(root) {
     const file = h('input', { type: 'file', accept: 'image/*' });
     const tol = h('input', { type: 'range', min: 0, max: 100, value: 12, style: { width: '140px' } });
@@ -797,24 +825,37 @@ tool({
       const f = file.files[0];
       if (!f) return;
       if (inputUrl) URL.revokeObjectURL(inputUrl);
+      src = null;
+      key = null;
+      swatch.style.background = '';
+      keyLabel.textContent = '(이미지를 선택하세요)';
+      out.replaceChildren();
       const img = new Image();
       const url = URL.createObjectURL(f);
       inputUrl = url;
       img.onload = () => {
         if (!active || inputUrl !== url) return;
-        const canvas = h('canvas', { width: img.naturalWidth, height: img.naturalHeight });
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0);
-        src = ctx.getImageData(0, 0, img.naturalWidth, img.naturalHeight);
-        key = autoKey();
-        setKeyLabel();
-        apply();
-        URL.revokeObjectURL(url);
-        inputUrl = null;
+        try {
+          assertImageDimensions(f.name, img.naturalWidth, img.naturalHeight);
+          const canvas = h('canvas', { width: img.naturalWidth, height: img.naturalHeight });
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+          src = ctx.getImageData(0, 0, img.naturalWidth, img.naturalHeight);
+          key = autoKey();
+          setKeyLabel();
+          apply();
+        } catch (error) {
+          out.replaceChildren(h('span', { class: 'error', role: 'alert' }, '이미지 처리 실패: ' + error.message));
+        } finally {
+          URL.revokeObjectURL(url);
+          inputUrl = null;
+        }
       };
       img.onerror = () => {
         URL.revokeObjectURL(url);
-        if (inputUrl === url) inputUrl = null;
+        if (!active || inputUrl !== url) return;
+        inputUrl = null;
+        out.replaceChildren(h('span', { class: 'error', role: 'alert' }, '이미지를 읽을 수 없습니다. 파일 형식과 손상 여부를 확인하세요.'));
       };
       img.src = url;
     });
@@ -826,7 +867,7 @@ tool({
           h('span', { class: 'opt-item' }, h('span', null, '배경색'), swatch, keyLabel),
           h('span', { class: 'opt-item' }, formLabel(tol, '허용 오차'), tol),
           h('span', { class: 'opt-item' }, formLabel(feather, '경계 부드럽게'), feather)),
-        h('p', { class: 'note' }, '배경색은 모서리에서 자동 감지합니다. 결과가 이상하면 미리보기에서 배경 부분을 클릭해 색을 다시 지정하세요.'),
+        h('p', { class: 'note' }, '모서리 색을 배경으로 사용합니다. 바꾸려면 미리보기에서 배경을 누르세요.'),
         out));
     return () => {
       active = false;
@@ -876,8 +917,8 @@ function cameraErrorMessage(error) {
 
 tool({
   id: 'qr-read', cat: CAT, name: 'QR 코드 리더',
-  desc: '카메라로 QR·바코드를 실시간 스캔하거나 이미지와 클립보드의 QR 코드를 해독합니다.',
-  keywords: 'qr barcode code 128 ean data matrix camera read scan decode reader wifi',
+  desc: '카메라로 코드를 스캔하거나 이미지에서 QR을 읽습니다.',
+  keywords: 'qr barcode code 128 ean data matrix camera read scan decode reader wifi 바코드 클립보드',
   render(root) {
     const imageOut = h('div', { class: 'scan-result', 'aria-live': 'polite' });
     let qrWorker = null, qrRequest = 0;
@@ -1168,8 +1209,8 @@ function exifRows({ ifd0, exif, gps }) {
 
 tool({
   id: 'exif-viewer', cat: CAT, name: 'EXIF 뷰어 / 메타데이터 제거',
-  desc: '사진의 EXIF(촬영 정보, GPS 위치)를 확인하고, 재압축 없이 메타데이터만 제거합니다.',
-  keywords: 'exif metadata gps remove strip privacy jpeg png 위치정보',
+  desc: '사진의 촬영 정보와 위치를 보고 메타데이터를 지웁니다.',
+  keywords: 'exif metadata gps remove strip privacy jpeg png 위치정보 재압축',
   render(root) {
     const out = h('div');
     const file = h('input', {
@@ -1258,20 +1299,24 @@ tool({
 /* ---------- 파비콘 생성기 ---------- */
 tool({
   id: 'favicon-gen', cat: CAT, name: '파비콘 생성기',
-  desc: '이미지 한 장으로 favicon.ico와 여러 크기의 PNG 파비콘, HTML 태그를 만듭니다.',
+  desc: '이미지 한 장으로 ICO·PNG 아이콘과 HTML 태그를 만듭니다.',
   keywords: 'favicon ico png apple touch icon generator site',
   render(root) {
     const SIZES = [16, 32, 48, 180, 192, 512];
     const NAMES = { 180: 'apple-touch-icon.png' };
     const out = h('div');
     const file = h('input', { type: 'file', accept: 'image/*' });
+    let sequence = 0;
     file.addEventListener('change', async () => {
+      const request = ++sequence;
       const f = file.files[0];
       if (!f) return;
       out.innerHTML = '생성 중...';
+      let bmp;
       try {
         const { buildIco } = await loadImageDataModule();
-        const bmp = await safeCreateImageBitmap(f);
+        bmp = await safeCreateImageBitmap(f);
+        if (request !== sequence) return;
         const sq = Math.min(bmp.width, bmp.height); // 정사각형이 아니면 중앙 크롭
         const sx = (bmp.width - sq) / 2, sy = (bmp.height - sq) / 2;
         const canvases = SIZES.map((s) => {
@@ -1281,6 +1326,7 @@ tool({
         });
         const pngBlob = (c) => new Promise((res) => c.toBlob(res, 'image/png'));
         const icoPngs = await Promise.all(canvases.slice(0, 3).map(async (c) => new Uint8Array(await (await pngBlob(c)).arrayBuffer())));
+        if (request !== sequence) return;
         const ico = new Blob([buildIco(icoPngs, [16, 32, 48])], { type: 'image/x-icon' });
         out.innerHTML = '';
         const row = h('div', { style: { display: 'flex', gap: '14px', flexWrap: 'wrap', alignItems: 'flex-end', margin: '10px 0' } });
@@ -1309,12 +1355,14 @@ tool({
           h('div', { class: 'out-head', style: { marginTop: '12px' } }, formLabel(ta, 'HTML 태그', { class: 'io-label' }), copyBtn(() => ta.value)),
           ta);
       } catch (e) {
+        if (request !== sequence) return;
         out.innerHTML = '';
-        out.append(h('span', { class: 'error' }, '생성 실패: ' + e.message));
-      }
+        out.append(h('span', { class: 'error', role: 'alert' }, '생성 실패: ' + e.message));
+      } finally { bmp?.close(); }
     });
     root.append(h('div', { class: 'io' },
       formLabel(file, '이미지 선택 (512px 이상 정사각형 권장)', { class: 'io-label' }), file, out));
+    return () => { sequence++; };
   },
 });
 
@@ -1355,15 +1403,13 @@ function extractPalette(imageData, n) {
 
 tool({
   id: 'image-palette', cat: CAT, name: '이미지 색상 팔레트 추출',
-  desc: '이미지에서 대표 색상 팔레트를 추출합니다. (median cut 방식)',
-  keywords: 'palette color extract dominant image 색상 추출',
+  desc: '이미지에서 대표 색상과 각 색의 비율을 추출합니다.',
+  keywords: 'palette color extract dominant image 색상 추출 median cut',
   render(root) {
     const out = h('div');
     const file = h('input', { type: 'file', accept: 'image/*' });
     const countSel = h('select', null, [4, 6, 8, 12, 16].map((v) => h('option', { value: v, selected: v === 8 }, v + '색')));
-    let bmp = null;
-    async function run() {
-      if (!bmp) return;
+    function run(bmp) {
       const scale = Math.min(1, 96 / Math.max(bmp.width, bmp.height));
       const w = Math.max(1, Math.round(bmp.width * scale)), hgt = Math.max(1, Math.round(bmp.height * scale));
       const ctx = h('canvas', { width: w, height: hgt }).getContext('2d', { willReadFrequently: true });
@@ -1376,17 +1422,11 @@ tool({
       out.append(bar, kvTable(palette.map((p) => [p.hex, (p.share * 100).toFixed(1) + ' %'])),
         h('p', { class: 'note' }, 'CSS: ' + palette.map((p) => p.hex).join(', ')));
     }
-    file.addEventListener('change', async () => {
-      const f = file.files[0];
-      if (!f) return;
-      bmp = await safeCreateImageBitmap(f);
-      run();
-    });
-    countSel.addEventListener('change', run);
     root.append(h('div', { class: 'io' },
       formLabel(file, '이미지 선택 (브라우저 밖으로 전송되지 않습니다)', { class: 'io-label' }), file,
       h('div', { class: 'opt-row', style: { marginTop: '8px' } }, h('span', { class: 'opt-item' }, formLabel(countSel, '추출 색상 수'), countSel)),
       out));
+    return bindImagePreview(file, out, [countSel], run);
   },
 });
 
@@ -1452,8 +1492,8 @@ function renderAsciiColorCanvas(lines, colorLines, cols, rows) {
 
 tool({
   id: 'image-ascii-art', cat: CAT, name: '이미지 아스키아트 변환기',
-  desc: '이미지의 밝기를 분석해 아스키아트(텍스트 그림)로 바꿉니다. 문자 수(세부 정도), 문자셋, 색상 유지 여부를 조절할 수 있습니다.',
-  keywords: 'ascii art image to text 텍스트 아트 아스키 그림 변환기',
+  desc: '밝기에 따라 이미지를 문자 그림으로 바꿉니다.',
+  keywords: 'ascii art image to text 텍스트 아트 아스키 그림 변환기 문자셋',
   render(root) {
     const out = h('div');
     const file = h('input', { type: 'file', accept: 'image/*' });
@@ -1463,10 +1503,7 @@ tool({
         .map(([v, l]) => h('option', { value: v, selected: v === 'simple' }, l)));
     const invert = h('input', { type: 'checkbox' });
     const colorMode = h('input', { type: 'checkbox' });
-    let bmp = null;
-
-    function run() {
-      if (!bmp) return;
+    function run(bmp) {
       out.innerHTML = '';
       try {
         const cols = Math.round(+width.value);
@@ -1501,13 +1538,6 @@ tool({
       }
     }
 
-    file.addEventListener('change', async () => {
-      const f = file.files[0];
-      if (!f) return;
-      bmp = await safeCreateImageBitmap(f);
-      run();
-    });
-    [width, charset, invert, colorMode].forEach((el) => el.addEventListener('input', run));
     root.append(h('div', { class: 'io' },
       formLabel(file, '이미지 선택 (브라우저 밖으로 전송되지 않습니다)', { class: 'io-label' }), file,
       h('div', { class: 'opt-row', style: { marginTop: '8px' } },
@@ -1516,5 +1546,6 @@ tool({
         h('span', { class: 'opt-item' }, formLabel(invert, '밝기 반전'), invert),
         h('span', { class: 'opt-item' }, formLabel(colorMode, '원본 색상 유지'), colorMode)),
       out));
+    return bindImagePreview(file, out, [width, charset, invert, colorMode], run);
   },
 });

@@ -40,7 +40,13 @@ jobs:
           node --test scripts/test_check_browser_compat.mjs
           node scripts/check_browser_compat.mjs
 
-      - name: Validate registrations and static assets
+      - name: Validate first-party runtime, test pins and tool metadata
+        run: |
+          python3 scripts/validate_static.py
+          node scripts/generate_tool_manifest.mjs --check
+          python3 -m unittest discover -s scripts -p 'test_*.py'
+
+      - name: Validate standards and reference data
         run: |
           python3 scripts/check_markdown_specs.py
           python3 scripts/check_jsonpath_specs.py --run-pinned
@@ -50,14 +56,13 @@ jobs:
           python3 scripts/generate_blowfish_constants.py --check
           python3 scripts/check_toml_specs.py
           python3 scripts/check_syntax_languages.py
-          python3 scripts/validate_static.py
-          python3 -m unittest discover -s scripts -p 'test_*.py'
 
       - name: Verify static release archive
         shell: bash
         run: |
           release_dir="$RUNNER_TEMP/wtools-static-release"
           python3 scripts/build_static_release.py --version v0.0.0-ci --output-dir "$release_dir"
+          (cd "$release_dir" && sha256sum --check wtools-v0.0.0-ci-static.zip.sha256)
           python3 -m zipfile -e "$release_dir/wtools-v0.0.0-ci-static.zip" "$release_dir/extracted"
           python3 -m http.server 8001 --directory "$release_dir/extracted/wtools-v0.0.0-ci" > "$RUNNER_TEMP/wtools-release-http.log" 2>&1 &
           server_pid=$!

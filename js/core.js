@@ -1,5 +1,4 @@
 // core.js — 도구 등록 프레임워크 + 공통 유틸리티
-import './dependencies.js';
 import { bytesToB64, b64ToBytes } from './lib/common/base64.js';
 
 export { bytesToB64, b64ToBytes };
@@ -623,67 +622,6 @@ export function createAsyncRunner(root, cfg = {}) {
   };
   addToolCleanup(root, cleanup);
   return { run, cancel, cleanup, status, errorOut, cancelButton, retryButton, get running() { return running; } };
-}
-
-/* ---------- 외부 라이브러리 지연 로드 ---------- */
-const loaded = {};
-// lib: URL 문자열 또는 { url, integrity } (SRI 해시가 있으면 무결성 검증)
-export function loadScript(lib) {
-  const url = typeof lib === 'string' ? lib : lib.url;
-  const integrity = typeof lib === 'string' ? null : lib.integrity;
-  return (loaded[url] ??= new Promise((res, rej) => {
-    const s = document.createElement('script');
-    s.src = url;
-    if (integrity) { s.integrity = integrity; s.crossOrigin = 'anonymous'; }
-    s.onload = () => res();
-    s.onerror = () => {
-      delete loaded[url];
-      rej(new Error('외부 라이브러리를 불러오지 못했습니다. 네트워크 연결을 확인하세요.'));
-    };
-    document.head.append(s);
-  }));
-}
-export function loadCss(lib) {
-  const url = typeof lib === 'string' ? lib : lib.url;
-  const integrity = typeof lib === 'string' ? null : lib.integrity;
-  return (loaded[url] ??= new Promise((res, rej) => {
-    const l = document.createElement('link');
-    l.rel = 'stylesheet';
-    l.href = url;
-    if (integrity) { l.integrity = integrity; l.crossOrigin = 'anonymous'; }
-    l.onload = () => res();
-    l.onerror = () => {
-      delete loaded[url];
-      rej(new Error('외부 스타일을 불러오지 못했습니다. 네트워크 연결을 확인하세요.'));
-    };
-    document.head.append(l);
-  }));
-}
-
-const loadedModules = {};
-export function loadModule(url) {
-  const resolved = new URL(url, import.meta.url);
-  if (resolved.origin !== location.origin) {
-    return Promise.reject(new Error('검증되지 않은 외부 모듈은 실행할 수 없습니다.'));
-  }
-  return (loadedModules[resolved.href] ??= import(resolved.href).catch(() => {
-    delete loadedModules[resolved.href];
-    throw new Error('외부 라이브러리를 불러오지 못했습니다. 네트워크 연결을 확인하세요.');
-  }));
-}
-
-const dependencies = globalThis.WTOOLS_DEPENDENCIES;
-if (!dependencies) throw new Error('제3자 라이브러리 등록부를 불러오지 못했습니다.');
-
-// SRI로 CDN 응답을 검증한다. 메타데이터는 서비스 워커와 같은 등록부를 사용한다.
-export const LIB = Object.fromEntries(Object.entries(dependencies.cdn)
-  .map(([id, { url, integrity }]) => [id, { url, integrity }]));
-
-// 동적 ESM/WASM은 검토한 로컬 사본만 사용하며 정적 검사에서 SHA-384를 대조한다.
-export function vendorUrl(id) {
-  const entry = dependencies.vendored[id];
-  if (!entry) throw new Error(`등록되지 않은 제3자 모듈입니다: ${id}`);
-  return new URL('../' + entry.path, import.meta.url).href;
 }
 
 /* ---------- 공통 도구 UI 빌더 ----------

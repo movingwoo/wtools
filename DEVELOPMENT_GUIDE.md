@@ -11,7 +11,8 @@ tool modules, and to ship the work in small increments.
 - Write technical and developer-only documentation in English. Keep the README, TODO, and documents intended
   for end users in Korean. Korean may appear in technical code examples only when it demonstrates required
   user-facing copy.
-- Replacing one runtime package with another package does not count as a first-party implementation.
+- Use browser APIs and first-party modules for all runtime code. Keep Playwright and axe-core in
+  `tests/` and follow [the test dependency checklist](DEPENDENCY_UPDATE.md) for updates.
 - Prefer standard Web APIs. When Chrome/Edge 110, Firefox 115, or Safari 16.4 lacks a required API,
   document the reduced scope or provide a first-party fallback.
 - Do not silently change documented inputs, outputs, file formats, or interoperability while replacing a
@@ -99,6 +100,22 @@ become available offline after their first successful online use. `RUNTIME_ASSET
 inventory: include it in archive construction and in the content-derived cache revision. If an uncached engine is requested while
 offline, show a data-free Korean explanation and a retry action. Update the README offline contract and
 service-worker regression tests when this architecture changes.
+
+### Runtime validation
+
+Use relative literal paths for module imports and re-exports. Create Workers with a local
+`new URL('../workers/example.js', import.meta.url)` or a constant initialized that way.
+The router reads its module paths from the generated manifest. To add a file, include its
+single-quoted relative path in the correct `sw.js` list and run `python3 scripts/update_cache_version.py`.
+
+`scripts/validate_static.py` and the ZIP builder share the inventory and source checks. They follow imports,
+Worker URLs and tool mappings from the entry points and reject unreachable scripts, external loaders,
+vendor paths and common bundle markers. Review the provenance of new source during code review. Static
+checks cannot establish authorship of arbitrary source pasted into an existing module.
+
+Keep data in the reviewed asset paths in `scripts/runtime_assets.py`. Standard tables, the Brotli
+dictionary, FIGlet text fonts and the EFF word list are data. DNS and certificate lookups use
+`connect-src` for explicit user actions. Neither use requires an external script origin.
 
 ## 4. External dependency replacement procedure
 

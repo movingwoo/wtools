@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audit every npm-backed W-Tools dependency against npm, OSV, and GitHub."""
+"""Audit the pinned browser test packages against npm, OSV, and GitHub."""
 
 from __future__ import annotations
 
@@ -17,11 +17,8 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-REGISTRY = ROOT / 'js' / 'dependencies.js'
-REGISTRY_PATTERN = re.compile(
-  r'globalThis\.WTOOLS_DEPENDENCIES = (\{.*?\});\n\nObject\.freeze',
-  re.DOTALL,
-)
+REGISTRY = ROOT / 'tests' / 'dependencies.json'
+TEST_PACKAGES = {'playwright': '@playwright/test', 'axeCore': 'axe-core'}
 USER_AGENT = 'W-Tools dependency audit (https://github.com/movingwoo/wtools)'
 
 
@@ -29,29 +26,34 @@ USER_AGENT = 'W-Tools dependency audit (https://github.com/movingwoo/wtools)'
 class PackagePin:
   package: str
   version: str
-  uses: tuple[str, ...]
 
 
 def load_registry(path: Path = REGISTRY) -> dict:
-  match = REGISTRY_PATTERN.search(path.read_text(encoding='utf-8'))
-  if not match:
-    raise ValueError(f'{path}: dependency registry not found')
-  return json.loads(match.group(1))
+  registry = json.loads(path.read_text(encoding='utf-8'))
+  if not isinstance(registry, dict) or set(registry) != {'tests', 'reviewed'}:
+    raise ValueError(f'{path}: expected only tests and reviewed')
+  if not isinstance(registry['tests'], dict) or set(registry['tests']) != set(TEST_PACKAGES):
+    raise ValueError(f'{path}: expected playwright and axeCore')
+  if date.fromisoformat(str(registry['reviewed'])).isoformat() != registry['reviewed']:
+    raise ValueError(f'{path}: expected a YYYY-MM-DD review date')
+  for key, package in TEST_PACKAGES.items():
+    entry = registry['tests'][key]
+    fields = {'package', 'version', 'source', 'integrity', 'license', 'use'}
+    if not isinstance(entry, dict) or set(entry) != fields or not all(
+        isinstance(value, str) and value for value in entry.values()):
+      raise ValueError(f'{path}: invalid fields in tests.{key}')
+    if entry['package'] != package or not re.fullmatch(r'\d+\.\d+\.\d+', entry['version']):
+      raise ValueError(f'{path}: invalid package or version in tests.{key}')
+    tarball = f"{package.split('/')[-1]}-{entry['version']}.tgz"
+    if entry['source'] != f'https://registry.npmjs.org/{package}/-/{tarball}':
+      raise ValueError(f'{path}: incorrect npm URL in tests.{key}')
+    if not re.fullmatch(r'sha512-[A-Za-z0-9+/]{86}==', entry['integrity']):
+      raise ValueError(f'{path}: invalid SHA-512 pin in tests.{key}')
+  return registry
 
 
 def collect_pins(registry: dict) -> list[PackagePin]:
-  grouped: dict[tuple[str, str], list[str]] = {}
-  for section in ('cdn', 'vendored', 'tests'):
-    for asset_id, entry in registry.get(section, {}).items():
-      package = entry.get('package')
-      version = entry.get('version')
-      if not isinstance(package, str) or not isinstance(version, str):
-        raise ValueError(f'{section}.{asset_id}: package and version are required')
-      grouped.setdefault((package, version), []).append(f'{section}.{asset_id}')
-  return [
-    PackagePin(package, version, tuple(sorted(uses)))
-    for (package, version), uses in sorted(grouped.items())
-  ]
+  return [PackagePin(entry['package'], entry['version']) for entry in registry['tests'].values()]
 
 
 def request_json(url: str, *, data: dict | None = None, token: str = ''):
@@ -147,7 +149,7 @@ def render_report(pins: list[PackagePin], latest: dict[str, dict],
     updates.append((pin.package, pin.version, latest_version, status))
 
   lines = [
-    '## 런타임·테스트 의존성 감사',
+    '## 테스트 의존성 감사',
     '',
     f'- 감사일: {date.today().isoformat()}',
     f'- npm 패키지 핀: {len(pins)}개 (최신 유지 {unchanged}개, 갱신 후보 {len(updates)}개)',

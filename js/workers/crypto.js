@@ -3,9 +3,8 @@ trackWorkerResources();
 import { digest, hmac, HASH_NAMES } from '../lib/crypto/hash.js';
 import { hex } from '../lib/crypto/bytes.js';
 
-async function loadAdapter(path) {
-  try { return await import(path); }
-  catch (cause) { throw new Error('암호 구현을 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요.', { cause }); }
+function loadError(cause) {
+  throw new Error('암호 구현을 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요.', { cause });
 }
 
 self.onmessage = async ({ data }) => {
@@ -19,8 +18,16 @@ self.onmessage = async ({ data }) => {
       }
       case 'digest': result = await digest(data.name, data.data); break;
       case 'hmac': result = await hmac(data.name, data.data, data.key); break;
-      case 'aes': result = await (await loadAdapter('../lib/crypto/aes-envelope.js')).processAes(data.values, data.options, data.operation); break;
-      case 'legacy': result = await (await loadAdapter('../lib/crypto/legacy.js')).processLegacy(data.algorithm, data.values, data.options, data.operation); break;
+      case 'aes': {
+        const { processAes } = await import('../lib/crypto/aes-envelope.js').catch(loadError);
+        result = await processAes(data.values, data.options, data.operation);
+        break;
+      }
+      case 'legacy': {
+        const { processLegacy } = await import('../lib/crypto/legacy.js').catch(loadError);
+        result = await processLegacy(data.algorithm, data.values, data.options, data.operation);
+        break;
+      }
       default: throw new Error('알 수 없는 암호 작업입니다.');
     }
     self.postMessage({ result }, result instanceof Uint8Array ? [result.buffer] : []);

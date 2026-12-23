@@ -16,9 +16,9 @@ W-Tools is a collection of developer utilities that runs as a pure static site. 
 ## Repository Layout
 
 ```text
-index.html          Page shell, global libraries, and the `js/main.js` entry point
+index.html          Page shell, content security policy, and the `js/main.js` entry point
 css/style.css       Shared responsive and light/dark theme styles
-js/core.js          Tool registry, shared UI builders, byte helpers, and lazy loaders
+js/core.js          Tool registry, shared UI builders, and byte helpers
 js/main.js          Tool manifest registration, lazy module loader, hash router, sidebar, search, and generated home page
 js/tool-manifest.js Generated search/home metadata and tool-to-module mapping
 js/tools/*.js       Category modules; each module registers multiple related tools
@@ -28,6 +28,7 @@ assets/             Static images and icons
 manifest.json       PWA manifest (installability, icons, theme color)
 sw.js               Service worker; minimal shell precache and runtime cache after first use
 tests/              Playwright browser tests (CI-only; own package.json, not part of the site)
+tests/dependencies.json  Test-only Playwright and axe-core pins checked against the npm lock file
 tests/tools/        Per-tool input/output cases, one spec per `js/tools/` module
 tests/helpers.js    Shared UI driver and the table-driven `toolCases` runner
 tests/fixtures.js   Test material built at run time (images, certificates, keys)
@@ -127,7 +128,6 @@ Prefer shared APIs from `js/core.js` instead of duplicating them:
 - `h(tag, attrs, ...kids)` for custom DOM construction. Use it for file-oriented or otherwise nonstandard interfaces.
 - `strToBytes`, `bytesToStr`, `bytesToHex`, `hexToBytes`, `bytesToB64`, `b64ToBytes`, `decodeInput`, and `encodeOutput` for byte conversions.
 - `kvTable`, `copyBtn`, `download`, and `downloadZip` for common result actions.
-- `loadScript`, `loadCss`, and `LIB` for lazy-loaded third-party dependencies; `loadModule(url)` for a dependency published only as an ES module.
 
 `makeIO` has an important input convention:
 
@@ -143,7 +143,7 @@ Prefer shared APIs from `js/core.js` instead of duplicating them:
 - Follow the style of the surrounding module: ES modules, two-space indentation, semicolons, single-quoted strings, and concise browser-native code.
 - Make focused changes. Do not add a framework, build tooling, or package dependency for a small feature.
 - Follow `DEVELOPMENT_GUIDE.md` for module boundaries, size budgets, Worker use, external-dependency replacements, and release gates.
-- Prefer Web APIs and existing helpers. Do not replace an existing runtime dependency with another package and call it an internal implementation. If a new external runtime library is unavoidable for an unrelated feature, document the reason, load it lazily, pin it, and register it in `LIB`.
+- Prefer Web APIs and existing helpers. Use relative literal imports for first-party modules. Register new runtime assets in `sw.js` and run `python3 scripts/update_cache_version.py` and `python3 scripts/validate_static.py`.
 - Do not add eagerly loaded globals or external scripts. Crypto operations use WebCrypto and lazy first-party modules under `js/lib/crypto/`.
 - Stay within the browser baseline documented in `README.md` (Chrome/Edge 110, Firefox 115, Safari 16.4). Regex lookbehind, `structuredClone`, `findLast`, `toSorted`/`toReversed`/`with`, and import maps are available; `Intl.Segmenter` is not (Firefox 125) and stays behind a `typeof` guard. Tool implementations are dynamically imported, so a parse failure is isolated to that module, but the minimum syntax policy still applies to every module and is checked by `scripts/check_browser_compat.mjs` plus the scheduled baseline-engine job.
 - Validate input and throw `Error` objects with clear Korean messages. Avoid silent failures and unexplained coercion.
@@ -165,6 +165,6 @@ Prefer shared APIs from `js/core.js` instead of duplicating them:
 ## Change Discipline
 
 - Preserve unrelated user changes in the working tree.
-- Do not edit minified third-party code into the repository when a pinned CDN dependency is sufficient.
+- Keep third-party runtime libraries out of the site, including CDN scripts and local copies. Document the origin and license of reference data in `THIRD_PARTY_NOTICES.md`.
 - Keep commits and patches limited to the requested behavior; avoid opportunistic large refactors.
-- When browser support or a CDN is required, handle failure with a useful Korean message rather than leaving the tool in a broken state.
+- When a browser API or a local module is unavailable, handle failure with a useful Korean message.

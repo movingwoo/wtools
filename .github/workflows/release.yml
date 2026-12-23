@@ -31,7 +31,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/check_workflow_freshness.py
 
-      - name: Block release on a known dependency vulnerability
+      - name: Block release on a known test dependency vulnerability
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/audit_dependencies.py --fail-on-vulnerability
@@ -50,7 +50,9 @@ jobs:
           node --check sw.js
 
       - name: Validate source tree
-        run: python3 scripts/validate_static.py
+        run: |
+          python3 scripts/validate_static.py
+          node scripts/generate_tool_manifest.mjs --check
 
       - name: Build static hosting archive
         run: python3 scripts/build_static_release.py --version "$RELEASE_TAG" --output-dir dist
@@ -58,6 +60,7 @@ jobs:
       - name: Verify extracted app shell over HTTP
         shell: bash
         run: |
+          (cd dist && sha256sum --check "wtools-${RELEASE_TAG}-static.zip.sha256")
           python3 -m zipfile -e "dist/wtools-${RELEASE_TAG}-static.zip" "$RUNNER_TEMP/wtools-release"
           python3 -m http.server 8000 --directory "$RUNNER_TEMP/wtools-release/wtools-${RELEASE_TAG}" > "$RUNNER_TEMP/wtools-http.log" 2>&1 &
           server_pid=$!

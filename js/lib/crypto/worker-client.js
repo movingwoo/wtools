@@ -14,6 +14,17 @@ export async function runPki(...args) {
   return (await pki).runPki(...args);
 }
 
+function createCryptoWorker(action) {
+  const options = { type: 'module' };
+  if (/^(ed|pgp)-/.test(action))
+    return new Worker(new URL('../../workers/public-key.js', import.meta.url), options);
+  if (action === 'hash-modern')
+    return new Worker(new URL('../../workers/modern-hash.js', import.meta.url), options);
+  if (['argon2', 'bcrypt', 'pbkdf2'].includes(action))
+    return new Worker(new URL('../../workers/password-hash.js', import.meta.url), options);
+  return new Worker(new URL('../../workers/crypto.js', import.meta.url), options);
+}
+
 // A worker belongs to one request. Termination also drops its private key state.
 // Structured clone retains caller-owned buffers; no caller buffer is detached.
 export function runCrypto(action, payload, signal, onProgress) {
@@ -31,10 +42,7 @@ export function runCrypto(action, payload, signal, onProgress) {
   }
   if (typeof Worker === 'undefined') return Promise.reject(new Error('이 브라우저는 암호 작업에 필요한 Web Worker를 지원하지 않습니다.'));
   return new Promise((resolve, reject) => {
-    const file = /^(ed|pgp)-/.test(action) ? 'public-key.js'
-      : action === 'hash-modern' ? 'modern-hash.js'
-      : ['argon2', 'bcrypt', 'pbkdf2'].includes(action) ? 'password-hash.js' : 'crypto.js';
-    const worker = new Worker(new URL('../../workers/' + file, import.meta.url), { type: 'module' });
+    const worker = createCryptoWorker(action);
     const finish = (error, result) => {
       worker.terminate(); signal?.removeEventListener('abort', abort);
       if (error) reject(error); else resolve(result);

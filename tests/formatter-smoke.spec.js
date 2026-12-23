@@ -3,10 +3,13 @@ import {
   formatJavaScript, minifyJavaScript,
 } from '../js/lib/code/formatter.js';
 
+// The test serves the input, formatted and minified samples directly via page.route.
+const modulePaths = [0, 1, 2].map(index => `/__formatter-check-${index}.js`);
+test.use({ mockedScriptPaths: modulePaths });
+
 test('자체 코드 포매터가 브라우저별 의미와 공백을 보존한다', async ({ page }) => {
   const javascript = "let hit=false;if(true) /a/.test('a')&&(hit=true);globalThis.result=[77 .toExponential(),hit]";
   const javascriptCandidates = [javascript, formatJavaScript(javascript), minifyJavaScript(javascript)];
-  const modulePaths = javascriptCandidates.map((_, index) => `/__formatter-check-${index}.js`);
   for (let index = 0; index < modulePaths.length; index++) {
     await page.route(`**${modulePaths[index]}`, (route) => route.fulfill({
       contentType: 'application/javascript',

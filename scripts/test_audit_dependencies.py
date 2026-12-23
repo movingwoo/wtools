@@ -1,24 +1,31 @@
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 import audit_dependencies as audit
 
 
 class DependencyAuditTests(unittest.TestCase):
-  def test_collect_pins_deduplicates_assets_for_the_same_package_version(self):
-    pins = audit.collect_pins({
-      'cdn': {
-        'script': {'package': 'example', 'version': '1.0.0'},
-        'style': {'package': 'example', 'version': '1.0.0'},
-      },
-      'vendored': {},
-      'tests': {},
-    })
-    self.assertEqual(pins, [audit.PackagePin(
-      'example', '1.0.0', ('cdn.script', 'cdn.style'),
-    )])
+  def test_audit_covers_both_pinned_dev_dependencies(self):
+    pins = audit.collect_pins(audit.load_registry())
+    package = json.loads((audit.ROOT / 'tests/package.json').read_text())
+    self.assertEqual({pin.package: pin.version for pin in pins}, package['devDependencies'])
+
+  def test_registry_cannot_omit_a_test_package_or_add_runtime_packages(self):
+    with tempfile.TemporaryDirectory() as directory:
+      path = Path(directory) / 'dependencies.json'
+      registry = audit.load_registry()
+      path.write_text(json.dumps({**registry, 'cdn': {}}))
+      with self.assertRaises(ValueError):
+        audit.load_registry(path)
+      del registry['tests']['axeCore']
+      path.write_text(json.dumps(registry))
+      with self.assertRaises(ValueError):
+        audit.load_registry(path)
 
   def test_report_lists_updates_and_current_vulnerabilities(self):
-    pins = [audit.PackagePin('example', '1.0.0', ('cdn.example',))]
+    pins = [audit.PackagePin('example', '1.0.0')]
     latest = {'example': {'version': '2.0.0', 'deprecated': 'maintenance ended'}}
     osv = {('example', '1.0.0'): [{'id': 'OSV-1'}], ('example', '2.0.0'): []}
     github = {('example', '1.0.0'): [], ('example', '2.0.0'): []}

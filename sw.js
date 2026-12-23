@@ -1,7 +1,7 @@
 // sw.js — 최소 앱 셸만 사전 캐시하고, 도구·엔진은 첫 사용 후 runtime 캐시에 저장한다.
 const CACHE_PREFIX = 'wtools-';
 // scripts/update_cache_version.py가 앱 셸 내용의 SHA-256 앞 12자리와 일치시킨다.
-const CACHE_REVISION = '55317848656b';
+const CACHE_REVISION = '7695896a46ae';
 const CACHE_NAME = CACHE_PREFIX + 'shell-' + CACHE_REVISION;
 const RUNTIME_CACHE_NAME = CACHE_PREFIX + 'runtime-' + CACHE_REVISION;
 const APP_SHELL = [
@@ -14,7 +14,6 @@ const APP_SHELL = [
   './assets/favicon-512.png',
   './assets/favicon-512-maskable.png',
   './js/core.js',
-  './js/dependencies.js',
   './js/lib/common/base64.js',
   './js/lib/common/runtime-resources.js',
   './js/main.js',
@@ -219,22 +218,24 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
 
   if (url.origin !== self.location.origin) return;
+  const cacheKey = canonicalRequest(request);
+  const listed = assetUrls.has(cacheKey.url);
+  if (!listed && request.mode !== 'navigate') return;
 
   event.respondWith((async () => {
-    const cacheKey = canonicalRequest(request);
     try {
       const response = await fetch(request);
       if (request.mode === 'navigate' && response.status === 404) {
         const fallback = await caches.match(new URL('./index.html', self.registration.scope));
         if (fallback) return fallback;
       }
-      if (response.ok) {
+      if (listed && response.ok) {
         const cache = await cacheFor(cacheKey);
         await cache.put(cacheKey, response.clone());
       }
       return response;
     } catch (error) {
-      const cached = await caches.match(cacheKey);
+      const cached = listed && await caches.match(cacheKey);
       if (cached) return cached;
       if (request.mode === 'navigate') {
         const fallback = await caches.match(new URL('./index.html', self.registration.scope));

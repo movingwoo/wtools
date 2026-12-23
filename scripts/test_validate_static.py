@@ -33,7 +33,7 @@ class BrotliReleaseValidationTests(unittest.TestCase):
     self.assertEqual(validation.errors, [])
     path = self.root / 'sw.js'
     path.write_text(path.read_text().replace("  './assets/data/brotli-dictionary.bin',\n", ''))
-    validate_static.validate_app_shell(validation, set())
+    validate_static.validate_app_shell(validation)
     self.assertIn('sw.js APP_SHELL: required local asset is not cached: assets/data/brotli-dictionary.bin',
                   validation.errors)
 
@@ -95,20 +95,21 @@ class CacheInventoryTests(unittest.TestCase):
     import build_static_release
     with tempfile.TemporaryDirectory() as directory:
       root = Path(directory).resolve()
-      (root / 'engine.js').write_text('export const value = 1;')
+      (root / 'js/lib/test').mkdir(parents=True)
+      (root / 'js/lib/test/engine.js').write_text('export const value = 1;')
       (root / 'index.html').write_text('<html lang="ko"></html>')
       source = ("const CACHE_REVISION = '000000000000';\n"
                 "const APP_SHELL = ['./', './index.html', './sw.js'];\n"
-                "const RUNTIME_ASSETS = ['./engine.js'];\n")
+                "const RUNTIME_ASSETS = ['./js/lib/test/engine.js'];\n")
       sw = root / 'sw.js'
       sw.write_text(source)
       with patch.object(update_cache_version, 'ROOT', root), patch.object(update_cache_version, 'SW_PATH', sw):
         first = update_cache_version.expected_revision(source)
-        (root / 'engine.js').write_text('export const value = 2;')
+        (root / 'js/lib/test/engine.js').write_text('export const value = 2;')
         self.assertNotEqual(first, update_cache_version.expected_revision(source))
       with patch.object(build_static_release, 'ROOT', root):
         self.assertEqual(build_static_release.app_shell_files(),
-                         [Path('engine.js'), Path('index.html'), Path('sw.js')])
+                         [Path('index.html'), Path('js/lib/test/engine.js'), Path('sw.js')])
 
   def test_engine_cannot_move_into_shell(self):
     with tempfile.TemporaryDirectory() as directory:
@@ -117,7 +118,7 @@ class CacheInventoryTests(unittest.TestCase):
         "const APP_SHELL = ['./js/lib/crypto/aes.js'];\nconst RUNTIME_ASSETS = [];\n")
       with patch.object(validate_static, 'ROOT', root):
         validation = validate_static.Validation()
-        validate_static.validate_app_shell(validation, set())
+        validate_static.validate_app_shell(validation)
         self.assertIn('sw.js: tool engines and large data must stay out of the shell precache', validation.errors)
 
 

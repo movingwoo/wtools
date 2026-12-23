@@ -3,7 +3,9 @@
 The site runs without external runtime packages. To update a test dependency, complete these steps together.
 
 - Update the pinned version, license, review date, npm URL and SHA-512 in
-  `js/dependencies.js` and `tests/package*.json`.
+  `tests/dependencies.json` and synchronize `tests/package.json` and its lock file.
+  Static validation checks both packages against the lock. The test registry is excluded from
+  the site, the service worker and the static ZIP.
 - For Playwright, update `tests/package*.json`, the digest-pinned official container, and the
   `validate_static.py` allowlist together.
 - Run `npm audit --audit-level=high`, the complete Chromium suite and Firefox/WebKit smoke tests.

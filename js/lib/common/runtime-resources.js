@@ -4,7 +4,7 @@ export function resourceUrls(values) {
   for (const value of values) {
     try {
       const url = new URL(value);
-      if (url.origin !== location.origin || !/\.(?:js|mjs|json|bin|flf|txt|wasm|css|png)$/.test(url.pathname)) continue;
+      if (url.origin !== location.origin || !/\.(?:js|json|bin|flf|txt|css|png)$/.test(url.pathname)) continue;
       if (!/^\?retry=\d+$/.test(url.search)) url.search = '';
       url.hash = '';
       result.push(url.href);

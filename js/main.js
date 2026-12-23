@@ -393,6 +393,7 @@ function appendExternalRequestNotice(body, t) {
 }
 
 function loadToolModule(t, retry = false) {
+  if (!/^\.\/tools\/[a-z0-9-]+\.js$/.test(t.module)) throw new Error('도구 모듈 경로가 올바르지 않습니다.');
   if (!retry && moduleLoads.has(t.module)) return moduleLoads.get(t.module);
   const specifier = retry ? `${t.module}?retry=${Date.now()}` : t.module;
   const promise = import(specifier).catch((error) => {

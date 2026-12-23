@@ -4,14 +4,14 @@ import { TOOL_MANIFESTS } from '../js/tool-manifest.js';
 
 const test = base.extend(serviceWorkerFixture);
 
-test('모든 도구가 이름·ID·설명·키워드 검색 결과에 남는다', async ({ page }) => {
+test('모든 도구가 이름·ID·설명·키워드·카테고리 검색 결과에 남는다', async ({ page }) => {
   await page.goto('/');
   const failures = await page.evaluate(tools => {
     const input = document.querySelector('#search');
     const missing = [];
-    for (const { id, name, desc, keywords } of tools) {
+    for (const { id, name, desc, keywords, cat } of tools) {
       const link = document.querySelector(`#nav a[data-id="${id}"]`);
-      for (const term of [name, id, desc, keywords.split(/\s+/)[0]]) {
+      for (const term of [name, id, desc, keywords.split(/\s+/)[0], cat]) {
         if (!term) continue;
         input.value = term;
         input.dispatchEvent(new Event('input', { bubbles: true }));

@@ -160,7 +160,7 @@ async function makeQR(text, ecl, size) {
 tool({
   id: 'qr-generate', cat: CAT, name: 'QR 코드 생성기',
   desc: '텍스트나 URL을 QR 코드로 만들고 PNG로 저장합니다.',
-  keywords: 'qr code generate url png',
+  keywords: 'qr code generate url png 큐알코드 생성기',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: '텍스트 / URL', rows: 3, value: 'https://wtools.movingwoo.com' }],
@@ -182,7 +182,7 @@ tool({
 tool({
   id: 'wifi-qr', cat: CAT, name: 'WiFi QR 코드 생성기',
   desc: 'Wi-Fi 접속 정보를 스캔용 QR 코드로 만듭니다.',
-  keywords: 'wifi qr wireless password ssid',
+  keywords: 'wifi qr wireless password ssid 와이파이 큐알코드 생성기',
   render(root) {
     makeIO(root, {
       inputs: null,
@@ -208,7 +208,7 @@ tool({
 tool({
   id: 'base64-image', cat: CAT, name: 'Base64 ↔ 이미지',
   desc: '이미지와 Base64 데이터 URI를 서로 바꿉니다.',
-  keywords: 'base64 image data uri encode decode',
+  keywords: 'base64 image data uri encode decode 베이스64 이미지',
   transfer: {
     inputs: [{ id: 'input', label: 'Base64 또는 Data URI', accepts: ['base64', 'data-uri'] }],
     outputs: [{ id: 'data-uri', label: '이미지 Data URI', type: 'data-uri' }],
@@ -423,7 +423,7 @@ async function canvasBlob(canvas, type, quality) {
 tool({
   id: 'image-convert', cat: CAT, name: '이미지 포맷 변환기',
   desc: '이미지를 자르고 회전하거나 크기와 형식을 바꿉니다.',
-  keywords: 'image convert png jpeg webp gif bmp svg resize crop rotate flip compress quality metadata exif orientation 회전 반전 자르기 ZIP',
+  keywords: 'image convert png jpeg webp gif bmp svg resize crop rotate flip compress quality metadata exif orientation 회전 반전 자르기 ZIP 이미지변환',
   render(root) {
     const out = h('div');
     const convertStatus = h('div', {
@@ -918,7 +918,7 @@ function cameraErrorMessage(error) {
 tool({
   id: 'qr-read', cat: CAT, name: 'QR 코드 리더',
   desc: '카메라로 코드를 스캔하거나 이미지에서 QR을 읽습니다.',
-  keywords: 'qr barcode code 128 ean data matrix camera read scan decode reader wifi 바코드 클립보드',
+  keywords: 'qr barcode code 128 ean data matrix camera read scan decode reader wifi 바코드 클립보드 큐알코드 리더',
   render(root) {
     const imageOut = h('div', { class: 'scan-result', 'aria-live': 'polite' });
     let qrWorker = null, qrRequest = 0;

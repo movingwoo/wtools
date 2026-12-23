@@ -5,7 +5,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "cat": "인코딩 / 디코딩",
     "name": "Base64 인코딩/디코딩",
     "desc": "텍스트를 표준·URL-safe·사용자 지정 Base64로 변환하거나 복원합니다.",
-    "keywords": "b64 encode decode 커스텀 알파벳",
+    "keywords": "b64 encode decode 커스텀 알파벳 베이스64",
     "transfer": {
       "inputs": [
         {
@@ -46,7 +46,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "cat": "인코딩 / 디코딩",
     "name": "Base32 인코딩/디코딩",
     "desc": "텍스트를 표준·확장 Hex·사용자 지정 Base32로 변환하거나 복원합니다.",
-    "keywords": "b32 encode decode otp secret rfc4648 커스텀 알파벳 Extended Hex",
+    "keywords": "b32 encode decode otp secret rfc4648 커스텀 알파벳 Extended Hex 베이스32",
     "module": "./tools/encoding.js"
   },
   {
@@ -54,7 +54,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "cat": "인코딩 / 디코딩",
     "name": "Base58 인코딩/디코딩",
     "desc": "Base58을 변환하고 Base58Check 체크섬을 확인합니다.",
-    "keywords": "base58 b58 bitcoin btc address wif ripple flickr ipfs check checksum 비트코인 리플 플리커",
+    "keywords": "base58 b58 bitcoin btc address wif ripple flickr ipfs check checksum 비트코인 리플 플리커 베이스58",
     "module": "./tools/encoding.js"
   },
   {
@@ -62,7 +62,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "cat": "인코딩 / 디코딩",
     "name": "Base85 인코딩/디코딩",
     "desc": "Ascii85·Adobe·Z85로 변환하거나 복원합니다.",
-    "keywords": "base85 b85 ascii85 a85 adobe z85 zeromq btoa git binary patch",
+    "keywords": "base85 b85 ascii85 a85 adobe z85 zeromq btoa git binary patch 베이스85",
     "module": "./tools/encoding.js"
   },
   {
@@ -564,7 +564,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "cat": "코드 포맷팅 / 개발 유틸리티",
     "name": "텍스트 Diff (라인 비교)",
     "desc": "두 텍스트를 비교하고 차이를 diff 파일로 저장합니다.",
-    "keywords": "diff compare text patch unified whitespace difference 비교 공백 통합 라인",
+    "keywords": "diff compare text patch unified whitespace difference 비교 공백 통합 라인 텍스트비교 문자열비교",
     "module": "./tools/devfmt-diff.js"
   },
   {
@@ -628,7 +628,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "cat": "문자열 / 텍스트",
     "name": "텍스트 통계",
     "desc": "글자·단어·줄 수와 UTF-8 바이트 수를 셉니다.",
-    "keywords": "count characters words lines statistics",
+    "keywords": "count characters words lines statistics 글자수 세기 문자수 단어수 줄수",
     "module": "./tools/stringtools.js"
   },
   {
@@ -1280,7 +1280,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "cat": "이미지 / 미디어 / QR",
     "name": "QR 코드 생성기",
     "desc": "텍스트나 URL을 QR 코드로 만들고 PNG로 저장합니다.",
-    "keywords": "qr code generate url png",
+    "keywords": "qr code generate url png 큐알코드 생성기",
     "module": "./tools/media.js"
   },
   {
@@ -1288,7 +1288,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "cat": "이미지 / 미디어 / QR",
     "name": "WiFi QR 코드 생성기",
     "desc": "Wi-Fi 접속 정보를 스캔용 QR 코드로 만듭니다.",
-    "keywords": "wifi qr wireless password ssid",
+    "keywords": "wifi qr wireless password ssid 와이파이 큐알코드 생성기",
     "module": "./tools/media.js"
   },
   {
@@ -1296,7 +1296,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "cat": "이미지 / 미디어 / QR",
     "name": "Base64 ↔ 이미지",
     "desc": "이미지와 Base64 데이터 URI를 서로 바꿉니다.",
-    "keywords": "base64 image data uri encode decode",
+    "keywords": "base64 image data uri encode decode 베이스64 이미지",
     "transfer": {
       "inputs": [
         {
@@ -1323,7 +1323,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "cat": "이미지 / 미디어 / QR",
     "name": "이미지 포맷 변환기",
     "desc": "이미지를 자르고 회전하거나 크기와 형식을 바꿉니다.",
-    "keywords": "image convert png jpeg webp gif bmp svg resize crop rotate flip compress quality metadata exif orientation 회전 반전 자르기 ZIP",
+    "keywords": "image convert png jpeg webp gif bmp svg resize crop rotate flip compress quality metadata exif orientation 회전 반전 자르기 ZIP 이미지변환",
     "module": "./tools/media.js"
   },
   {
@@ -1339,7 +1339,7 @@ export const TOOL_MANIFESTS = Object.freeze([
     "cat": "이미지 / 미디어 / QR",
     "name": "QR 코드 리더",
     "desc": "카메라로 코드를 스캔하거나 이미지에서 QR을 읽습니다.",
-    "keywords": "qr barcode code 128 ean data matrix camera read scan decode reader wifi 바코드 클립보드",
+    "keywords": "qr barcode code 128 ean data matrix camera read scan decode reader wifi 바코드 클립보드 큐알코드 리더",
     "module": "./tools/media.js"
   },
   {

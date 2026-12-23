@@ -287,6 +287,69 @@ test('검색이 도구를 필터링한다', async ({ page }) => {
   await expect(page.locator('#nav a[data-id="base64"]')).toBeVisible();
   // 검색어와 무관한 도구는 숨겨진다.
   await expect(page.locator('#nav a[data-id="url-parser"]')).toBeHidden();
+  await page.fill('#search', 'IP');
+  await expect(page.locator('#nav a[data-id="ip-format"]')).toBeVisible();
+  await expect(page.locator('#nav a[data-id="emoji-picker"]')).toBeHidden();
+});
+
+test('도구 검색은 한글 띄어쓰기, 분리된 자모와 초성을 인식한다', async ({ page }) => {
+  await page.goto('/');
+  const search = page.locator('#search');
+  for (const [query, id] of [
+    ['한글도구', 'hangul-tools'],
+    ['날짜계산기'.normalize('NFD'), 'date-calc'],
+    ['ㄴㅉㄱㅅㄱ', 'date-calc'],
+    ['uRL인코딩', 'url-encode'],
+    ['  해시생성   SHA256 ', 'hash'],
+    ['AES 암호화복호화', 'aes'],
+    ['글자수세기', 'text-stats'],
+    ['텍스트비교', 'text-diff'],
+    ['이미지변환', 'image-convert'],
+    ['와이파이 큐알코드', 'wifi-qr'],
+    ['베이스64 인코딩', 'base64'],
+  ]) {
+    await search.fill(query);
+    await expect(page.locator('#nav a:visible'), query).toHaveAttribute('data-id', id);
+  }
+  await search.fill('한글도구 없는검색어');
+  await expect(page.locator('#nav a:visible')).toHaveCount(0);
+  await expect(page.locator('#search-empty')).toBeVisible();
+  await expect(search).toHaveAttribute('aria-expanded', 'false');
+  await search.fill('   ');
+  await expect(page.locator('#search-empty')).toBeHidden();
+  await expect(page.locator('#nav a[data-id="base64"]')).toBeVisible();
+});
+
+test('한글 조합 중에는 결과를 유지하고 검색 단축키를 가로채지 않는다', async ({ page }) => {
+  await page.goto('/');
+  const search = page.locator('#search');
+  await search.focus();
+  const compose = value => search.evaluate((input, value) => {
+    input.value = value;
+    input.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
+  }, value);
+  await compose('텏');
+  await expect(page.locator('#nav a[data-id="text-stats"]')).toBeVisible();
+  await compose('암호호');
+  await expect(page.locator('#nav a[data-id="aes"]')).toBeVisible();
+  await search.dispatchEvent('compositionend');
+  await expect(page.locator('#nav a[data-id="aes"]')).toBeHidden();
+  for (const value of ['ㅇ', '이', '인', '인ㅋ', '인코', '인콛', '인코디', '인코딩']) {
+    await compose(value);
+    await expect(page.locator('#nav a[data-id="base64"]'), value).toBeVisible();
+  }
+  const composingKey = key => search.evaluate((input, key) =>
+    input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, isComposing: true })), key);
+  expect(await composingKey('ArrowDown')).toBe(true);
+  expect(await composingKey('Escape')).toBe(true);
+  await expect(search).toHaveValue('인코딩');
+  await search.dispatchEvent('compositionend');
+  await search.press('ArrowDown');
+  await expect(search).toHaveAttribute('aria-activedescendant', /nav-tool-/);
+  expect(await composingKey('Enter')).toBe(true);
+  await expect(page).toHaveURL(/\/$/);
+  await search.press('Enter');
+  await expect(page).toHaveURL(/#\/tool\/base64$/);
 });
 
 test('검색 입력과 드롭 값을 디바운스해 형식을 자동 감지한다', async ({ page }) => {
@@ -296,6 +359,7 @@ test('검색 입력과 드롭 값을 디바운스해 형식을 자동 감지한�
 
   await search.pressSequentially('https://example.com/path');
   await expect(detection.locator('strong')).toHaveText('URL');
+  await expect(page.locator('#search-empty')).toBeHidden();
   await expect(detection.getByRole('link', { name: 'URL 파서로 열기' })).toBeVisible();
 
   await search.evaluate((input) => {

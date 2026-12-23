@@ -60,7 +60,7 @@ function b64Decode(str, alphabet) {
 tool({
   id: 'base64', cat: CAT, name: 'Base64 인코딩/디코딩',
   desc: '텍스트를 표준·URL-safe·사용자 지정 Base64로 변환하거나 복원합니다.',
-  keywords: 'b64 encode decode 커스텀 알파벳',
+  keywords: 'b64 encode decode 커스텀 알파벳 베이스64',
   transfer: {
     inputs: [{ id: 'input', label: '입력', accepts: ['text', 'base64'] }],
     outputs: [
@@ -139,7 +139,7 @@ function b32Decode(str, alphabet) {
 tool({
   id: 'base32', cat: CAT, name: 'Base32 인코딩/디코딩',
   desc: '텍스트를 표준·확장 Hex·사용자 지정 Base32로 변환하거나 복원합니다.',
-  keywords: 'b32 encode decode otp secret rfc4648 커스텀 알파벳 Extended Hex',
+  keywords: 'b32 encode decode otp secret rfc4648 커스텀 알파벳 Extended Hex 베이스32',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: '입력', placeholder: 'Hello, World!' }],
@@ -206,7 +206,7 @@ async function sha256d(bytes, signal) {
 tool({
   id: 'base58', cat: CAT, name: 'Base58 인코딩/디코딩',
   desc: 'Base58을 변환하고 Base58Check 체크섬을 확인합니다.',
-  keywords: 'base58 b58 bitcoin btc address wif ripple flickr ipfs check checksum 비트코인 리플 플리커',
+  keywords: 'base58 b58 bitcoin btc address wif ripple flickr ipfs check checksum 비트코인 리플 플리커 베이스58',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: '입력', placeholder: 'Hello, World!' }],
@@ -291,7 +291,7 @@ function b85Decode(str, alphabet, zeroShortcut) {
 tool({
   id: 'base85', cat: CAT, name: 'Base85 인코딩/디코딩',
   desc: 'Ascii85·Adobe·Z85로 변환하거나 복원합니다.',
-  keywords: 'base85 b85 ascii85 a85 adobe z85 zeromq btoa git binary patch',
+  keywords: 'base85 b85 ascii85 a85 adobe z85 zeromq btoa git binary patch 베이스85',
   render(root) {
     makeIO(root, {
       inputs: [{ id: 'input', label: '입력', placeholder: 'Hello, World!' }],
